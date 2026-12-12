@@ -4,8 +4,8 @@ Manufacturing visual intelligence workspace for exploring demo plant assets, und
 
 ## Team
 - Shaman (`shaman177`) — Existing platform foundation, backend, RBAC, database, 3D asset viewer, asset/plant management, telemetry, escalation workflows, RAG foundation, AI fallback, approver/technician workspaces, and platform tests
-- Khushi (`khushikantaria310`) — Product shell, VisualIQ UX, Overview dashboard, Asset Studio, Maintenance Center UI, Integrations, Settings/About, integration quality, and release documentation
-- Pragathi (`pragathiprabhu13`) — Knowledge Hub, ingestion/search, grounded Copilot contracts and UX, explicit agent workflow traces, RAG evaluation, and AI-focused tests
+- Pragathi (`pragathiprabhu13`) — Product shell, VisualIQ UX, Overview dashboard, Asset Studio, Maintenance Center UI, Integrations, Settings/About, integration quality, and release documentation
+- Khushi (`khushikantaria310`) — Knowledge Hub, ingestion/search, grounded Copilot contracts and UX, explicit agent workflow traces, RAG evaluation, and AI-focused tests
 
 ## Product scope
 See `.planning/PROJECT_PLAN.md` for the full architecture and implementation plan. Requirements are tracked in `.planning/REQUIREMENTS.md`; execution is tracked in `.planning/ROADMAP.md`, `.planning/PR-PLAN.md`, and `.planning/STATE.md`.
