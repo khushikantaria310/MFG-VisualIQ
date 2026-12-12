@@ -32,17 +32,17 @@ The following capabilities already exist in the earlier repository and will be m
 ### Shaman — Platform Foundation and 3D Asset Workspace
 Owns backend platform migration, schema/migrations/seed, auth/RBAC, plant scope, asset APIs, dashboard data APIs, the complete 3D viewer and pump component model, asset explorer behavior, telemetry/escalation preservation, and baseline test harness.
 
-### Pragathi — Knowledge, Copilot, and Transparent AI Workflows
-Owns document ingestion/chunking/search, embedding/retrieval contracts, knowledge UI, Copilot API/provider contracts, deterministic grounded responses, citation enforcement, agent orchestrator/trace contracts, RAG evaluation, and AI-focused tests.
-
-### Khushi — Product Shell, Operations UX, Integration, and Release
+### Pragathi — Product Shell, Operations UX, Integration, and Release
 Owns VisualIQ navigation/design system, Overview experience, Asset Studio UI/API integration, Maintenance Center UI and approval experience, Integrations, Settings/About, cross-module state wiring, E2E integration, README, limitations/backlog, and release verification.
+
+### Khushi — Knowledge, Copilot, and Transparent AI Workflows
+Owns document ingestion/chunking/search, embedding/retrieval contracts, knowledge UI, Copilot API/provider contracts, deterministic grounded responses, citation enforcement, agent orchestrator/trace contracts, RAG evaluation, and AI-focused tests.
 
 ## Shared contracts before implementation
 
 1. Shaman publishes asset/component/API contracts first.
-2. Pragathi publishes knowledge chunk, citation, Copilot response, and trace schemas.
-3. Khushi publishes navigation, page, and UI state contracts.
+2. Khushi publishes knowledge chunk, citation, Copilot response, and trace schemas.
+3. Pragathi publishes navigation, page, and UI state contracts.
 4. All three approve contracts before dependent implementation begins.
 
 ## Key decisions

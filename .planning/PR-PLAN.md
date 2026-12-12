@@ -7,8 +7,8 @@ Three members own three feature branches. Work packages are intentionally separa
 | Person | GitHub | Role | Branch | Responsibility |
 |---|---|---|---|---|
 | Shaman | `shaman177` | Platform Foundation & 3D Asset Workspace | `feat/shaman` | S1–S8: migrate/verify existing foundation, RBAC, schema, assets, pump 3D, telemetry, work-order persistence, baseline tests |
-| Khushi | `khushikantaria310` | Product Shell, Operations UX & Release | `feat/khushi` | K1–K8: VisualIQ shell, Overview, Asset Studio, Maintenance UI, Integrations, Settings, E2E/docs/release |
-| Pragathi | `pragathiprabhu13` | Knowledge, Copilot & Agent Workflows | `feat/pragathi` | P1–P8: Knowledge Hub, retrieval, Copilot, citations, agent trace, RAG evaluation, AI tests |
+| Pragathi | `pragathiprabhu13` | Product Shell, Operations UX & Release | `feat/pragathi` | P1–P8: VisualIQ shell, Overview, Asset Studio, Maintenance UI, Integrations, Settings, E2E/docs/release |
+| Khushi | `khushikantaria310` | Knowledge, Copilot & Agent Workflows | `feat/khushi` | K1–K8: Knowledge Hub, retrieval, Copilot, citations, agent trace, RAG evaluation, AI tests |
 
 ## PR rules
 
@@ -37,39 +37,39 @@ Three members own three feature branches. Work packages are intentionally separa
 
 | PR | Content | Files/modules | Depends on | Acceptance |
 |---|---|---|---|---|
-| P1 | Knowledge contracts and ingestion design | `backend/app/knowledge/`, schemas, contract docs | S1 | Document/chunk/provenance/approval schema documented |
-| P2 | PDF/TXT/Markdown ingestion | extraction/chunking/services/tests | P1 | Valid files ingest with page/section/source metadata and visible status |
-| P3 | Search and retrieval | retrieval/providers/models/tests | P2, S3 | Approved asset/component-scoped hybrid/local fallback search works |
-| P4 | Knowledge Hub UI | knowledge pages/components/API client | P2, P3 | Upload/list/search/remove/index status works |
-| P5 | Copilot provider and grounded response | providers/copilot service/routes/schemas | P3 | Azure optional; local mode returns real citations or abstains |
-| P6 | Copilot UI and context | copilot pages/components | P5, S4 | Selected asset/component context, citations, previews, follow-ups work |
-| P7 | Explicit agent orchestrator and trace | agents/models/routes/tests | P5, S3 | Bounded specialist steps with status, source refs, and simulated-duration label |
-| P8 | RAG evaluation and AI quality | golden set, tests, eval script/docs | P5–P7 | Citation correctness/no-evidence tests and reported evaluation pass |
+| K1 | Knowledge contracts and ingestion design | `backend/app/knowledge/`, schemas, contract docs | S1 | Document/chunk/provenance/approval schema documented |
+| K2 | PDF/TXT/Markdown ingestion | extraction/chunking/services/tests | K1 | Valid files ingest with page/section/source metadata and visible status |
+| K3 | Search and retrieval | retrieval/providers/models/tests | K2, S3 | Approved asset/component-scoped hybrid/local fallback search works |
+| K4 | Knowledge Hub UI | knowledge pages/components/API client | K2, K3 | Upload/list/search/remove/index status works |
+| K5 | Copilot provider and grounded response | providers/copilot service/routes/schemas | K3 | Azure optional; local mode returns real citations or abstains |
+| K6 | Copilot UI and context | copilot pages/components | K5, S4 | Selected asset/component context, citations, previews, follow-ups work |
+| K7 | Explicit agent orchestrator and trace | agents/models/routes/tests | K5, S3 | Bounded specialist steps with status, source refs, and simulated-duration label |
+| K8 | RAG evaluation and AI quality | golden set, tests, eval script/docs | K5–K7 | Citation correctness/no-evidence tests and reported evaluation pass |
 
-## Khushi — `feat/khushi`
+## Pragathi — `feat/pragathi`
 
 | PR | Content | Files/modules | Depends on | Acceptance |
 |---|---|---|---|---|
-| K1 | VisualIQ shell and design system | `src/App.tsx`, shell, styles, UI primitives | S1 | Navigation matches product modules; responsive states work |
-| K2 | Overview dashboard | overview page/components/charts | S7 | Seeded API metrics, activity, status breakdown, quick actions render |
-| K3 | Asset Studio intake | studio page, upload API integration, validation | S1 | Valid image intake persists job; lifecycle/task package works; no script execution |
-| K4 | Maintenance Center UI | maintenance pages/forms/timeline | S6, P7 | Draft/edit/submit/approve/reject/history journey works |
-| K5 | Trace visualization integration | trace panels/timeline/context cards | P7 | Agent trace is readable and clearly bounded/simulated where applicable |
-| K6 | Integrations and Settings/About | integration/settings pages | S1 | Status cards and mock/real checks are honest and functional |
-| K7 | Cross-module UX integration | routing/query/state/error/loading | K1–K6, P4/P6 | Key journey works end-to-end without dead controls |
-| K8 | Release docs and verification | README, limitations, Playwright, CI/docs | all | Setup, reset, tests, build, and limitations are reproducible |
+| P1 | VisualIQ shell and design system | `src/App.tsx`, shell, styles, UI primitives | S1 | Navigation matches product modules; responsive states work |
+| P2 | Overview dashboard | overview page/components/charts | S7 | Seeded API metrics, activity, status breakdown, quick actions render |
+| P3 | Asset Studio intake | studio page, upload API integration, validation | S1 | Valid image intake persists job; lifecycle/task package works; no script execution |
+| P4 | Maintenance Center UI | maintenance pages/forms/timeline | S6, K7 | Draft/edit/submit/approve/reject/history journey works |
+| P5 | Trace visualization integration | trace panels/timeline/context cards | K7 | Agent trace is readable and clearly bounded/simulated where applicable |
+| P6 | Integrations and Settings/About | integration/settings pages | S1 | Status cards and mock/real checks are honest and functional |
+| P7 | Cross-module UX integration | routing/query/state/error/loading | P1–P6, K4/K6 | Key journey works end-to-end without dead controls |
+| P8 | Release docs and verification | README, limitations, Playwright, CI/docs | all | Setup, reset, tests, build, and limitations are reproducible |
 
 ## Shared-file ownership
 
 | Shared file/area | Final owner | Rule |
 |---|---|---|
 | `backend/app/models/`, migrations | Shaman | Pragathi proposes knowledge fields; no direct conflicting edits |
-| `backend/app/knowledge/`, `agents/`, providers | Pragathi | Shaman reviews auth/scope integration |
-| `backend/app/work_orders/` | Shaman | Khushi consumes API; no duplicate persistence |
+| `backend/app/knowledge/`, `agents/`, providers | Khushi | Shaman reviews auth/scope integration |
+| `backend/app/work_orders/` | Shaman | Pragathi consumes API; no duplicate persistence |
 | `src/models/`, `MachineViewer` | Shaman | No other member rewrites 3D implementation |
-| `src/App.tsx`, shell, styles | Khushi | Others provide route/component contracts |
-| `src/features/knowledge`, `copilot`, `trace` | Pragathi | Khushi integrates navigation only |
-| `src/features/maintenance`, `studio`, `integrations`, `settings` | Khushi | API contracts reviewed by owners |
+| `src/App.tsx`, shell, styles | Pragathi | Others provide route/component contracts |
+| `src/features/knowledge`, `copilot`, `trace` | Khushi | Pragathi owns implementation and contracts |
+| `src/features/maintenance`, `studio`, `integrations`, `settings` | Pragathi | API contracts reviewed by owners |
 | `requirements` and lockfiles | Khushi consolidates; all propose | No unreviewed dependency additions |
 | `tests/` | Each owner for module tests; Khushi owns E2E | Tests may be added by any owner without rewriting others |
 

@@ -40,7 +40,7 @@
 | Requirement group | Owner | Planned phase |
 |---|---|---|
 | PLAT, ASSET | Shaman | Foundation and asset migration |
-| KNOW, COP, AGENT | Pragathi | Knowledge and AI |
-| ASSET overview shell, STUDIO, MAINT UI, INT, SET, QUAL integration | Khushi | Product shell and integration |
+| KNOW, COP, AGENT | Khushi | Knowledge and AI |
+| ASSET overview shell, STUDIO, MAINT UI, INT, SET, QUAL integration | Pragathi | Product shell and integration |
 
 *Status remains unchecked until implementation and verification are complete.*

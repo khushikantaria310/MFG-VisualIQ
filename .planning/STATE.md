@@ -17,8 +17,8 @@
 | Owner | Tasks | Status |
 |---|---|---|
 | Shaman | S1–S8 | Not started in new repository; existing foundation verified separately |
-| Pragathi | P1–P8 | Not started |
-| Khushi | K1–K8 | Planning/repository setup |
+| Khushi | K1–K8 | Not started |
+| Pragathi | P1–P8 | Planning/repository setup |
 
 ## Verification policy
 
