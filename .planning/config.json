@@ -1,0 +1,11 @@
+{
+  "project": "MFG VisualIQ",
+  "owner": "khushikantaria310",
+  "repository": "khushikantaria310/MFG-VisualIQ",
+  "visibility": "public",
+  "default_branch": "main",
+  "team": ["shaman177", "khushikantaria310", "pragathiprabhu13"],
+  "branch_prefix": "feat/",
+  "workflow": "feature-branch -> pull request -> review -> owner merges",
+  "honesty_rule": true
+}
