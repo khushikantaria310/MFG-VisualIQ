@@ -33,7 +33,7 @@ Three members own three feature branches. Work packages are intentionally separa
 | S7 | Dashboard/health API contract | dashboard routes/schemas/tests | S2, S3 | Overview has stable seeded metrics payload |
 | S8 | Foundation verification | backend/frontend tests and migration checks | S1–S7 | Ruff, Pytest, typecheck, lint, build pass |
 
-## Pragathi — `feat/pragathi`
+## Khushi — `feat/khushi`
 
 | PR | Content | Files/modules | Depends on | Acceptance |
 |---|---|---|---|---|
@@ -63,15 +63,15 @@ Three members own three feature branches. Work packages are intentionally separa
 
 | Shared file/area | Final owner | Rule |
 |---|---|---|
-| `backend/app/models/`, migrations | Shaman | Pragathi proposes knowledge fields; no direct conflicting edits |
+| `backend/app/models/`, migrations | Shaman | Khushi proposes knowledge fields; no direct conflicting edits |
 | `backend/app/knowledge/`, `agents/`, providers | Khushi | Shaman reviews auth/scope integration |
 | `backend/app/work_orders/` | Shaman | Pragathi consumes API; no duplicate persistence |
 | `src/models/`, `MachineViewer` | Shaman | No other member rewrites 3D implementation |
 | `src/App.tsx`, shell, styles | Pragathi | Others provide route/component contracts |
 | `src/features/knowledge`, `copilot`, `trace` | Khushi | Pragathi owns implementation and contracts |
 | `src/features/maintenance`, `studio`, `integrations`, `settings` | Pragathi | API contracts reviewed by owners |
-| `requirements` and lockfiles | Khushi consolidates; all propose | No unreviewed dependency additions |
-| `tests/` | Each owner for module tests; Khushi owns E2E | Tests may be added by any owner without rewriting others |
+| `requirements` and lockfiles | Pragathi consolidates; all propose | No unreviewed dependency additions |
+| `tests/` | Each owner for module tests; Pragathi owns E2E | Tests may be added by any owner without rewriting others |
 
 ## Integration sequence
 

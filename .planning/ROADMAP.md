@@ -22,7 +22,7 @@
 
 **Deliverable:** user can open the demo pump, rotate/zoom, select impeller/bearing, and see metadata.
 
-## Phase 2 — Product shell and Overview (Khushi)
+## Phase 2 — Product shell and Overview (Pragathi)
 
 - VisualIQ navigation and premium industrial theme
 - Overview metrics/activity/status cards backed by API data
@@ -31,7 +31,7 @@
 
 **Deliverable:** coherent product shell around the foundation.
 
-## Phase 3 — Knowledge Hub and Copilot (Pragathi)
+## Phase 3 — Knowledge Hub and Copilot (Khushi)
 
 - PDF/TXT/Markdown ingestion with pending/processing/ready/failed status
 - Chunk metadata, approved filtering, local full text and vector fallback
@@ -41,7 +41,7 @@
 
 **Deliverable:** component-specific questions receive evidence-backed answers without Azure credentials.
 
-## Phase 4 — Agent trace and Maintenance Center (Pragathi + Khushi)
+## Phase 4 — Agent trace and Maintenance Center (Khushi + Pragathi)
 
 - Pragathi: typed bounded orchestrator and trace API
 - Khushi: trace visualization and Maintenance Center interface

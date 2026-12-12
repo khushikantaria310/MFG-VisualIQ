@@ -52,7 +52,7 @@ Owns document ingestion/chunking/search, embedding/retrieval contracts, knowledg
 | PostgreSQL primary; SQLite/NumPy fallback | Matches target stack while keeping tests and offline demos usable | PostgreSQL is documented as primary; fallback never implies production equivalence |
 | Explicit Python orchestrator; no LangChain/LangGraph | Transparent bounded POC workflows are easier to inspect and test | Typed specialist steps with allowlisted operations |
 | Local deterministic AI mode | Azure credentials must not be required | Answers cite retrieved evidence or abstain |
-| Existing 3D foundation owned by Shaman | Avoids duplicating the already-built viewer and model work | Khushi consumes viewer contracts; no competing 3D implementation |
+| Existing 3D foundation owned by Shaman | Avoids duplicating the already-built viewer and model work | Pragathi consumes viewer contracts; no competing 3D implementation |
 | Feature branches and owner merges | Enables independent review and low-conflict integration | `feat/shaman`, `feat/pragathi`, `feat/khushi` |
 
 ## Honesty rule
