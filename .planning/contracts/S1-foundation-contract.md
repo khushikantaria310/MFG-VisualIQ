@@ -1,6 +1,40 @@
 # S1 Foundation Contract
 
-**Status:** DRAFT | **Owner:** Shaman | **Reviewers:** Pragathi, Khushi | **Date:** 2026-12-13 | **Version:** 0.1
+**Status:** PROPOSED FOR REVIEW | **Owner:** Shaman | **Reviewers:** Pragathi, Khushi | **Date:** 2026-12-13 | **Version:** 0.2
+
+---
+
+## Changelog (v0.1 -> v0.2)
+
+- Updated status to `PROPOSED FOR REVIEW` and version to `0.2`.
+- Added **Decisions** table near the top and **Sign-off** table at the end.
+- Kept `app/quotas.py` and `app/routers/documents.py` in S1 (`move` instead of `skip`) because existing routers and tests depend on them; removed them from the SKIP list.
+- Kept `app/rag_hook.py` out of S1 (`skip`) and replaced its call sites in `workspaces.py` and `documents.py` with documented no-op extension hooks (`on_work_order_closed` and `on_document_uploaded`) for Khushi to implement in K-tasks.
+- Updated test baseline to **14 of 17 tests stay in S1, 3 deferred to Khushi** (`test_phase_e_ai_and_rag.py` [2] + `test_ollama_startup_check_falls_back_to_mock` in `test_phase_a_rbac_and_schema.py` [1]), with a per-file breakdown table.
+- Locked S1 work-order routes to existing `/api/v1/approver/...` and `/api/v1/technician/...` endpoints; deferred thin `/api/v1/work-orders` aliases (`API_CONTRACTS.md`) to S6.
+- Removed `pillow` and `numpy` from S1 `requirements.txt`; kept all other core packages.
+- Prohibited `Base.metadata.create_all()` at app startup/middleware outside tests; Alembic (`alembic upgrade head`) is the sole schema path and added to Done criteria.
+- Set `DEV_MODE` default to `False` in `backend/app/config.py` (changed from `True` in `_source`) and `DEV_MODE=true` in `.env.example` for local dev.
+- Left PlantGuard legacy names (`@plantguard.io`, `cmms_session` / `cmms_refresh`, `plantguard_test`) unchanged in S1, noting a follow-up rename PR after S1 is green.
+- Confirmed `500` JSON error handler, port `8000`, and `GET /api/v1/health` shape `{status, version, database, vector_mode}` as S1 scope.
+- Removed resolved open questions; kept only open items with assigned owners (`pillow` -> Pragathi) and added `_source/backend/app/rag_hook.py` to the Evidence log.
+
+---
+
+## Decisions
+
+| Decision | Choice | Needs sign-off from |
+|---|---|---|
+| `quotas.py` & `documents.py` | Keep both in S1 (`move`); `documents.py` uses no-op ingestion hook | Khushi (hook), Pragathi |
+| `rag_hook.py` replacement | Skip `rag_hook.py`; replace call sites with `on_work_order_closed` no-op hook in `backend/app/work_orders/hooks.py` | Khushi |
+| Document ingestion hook | Replace `rag_service.ingest_document*` in `documents.py` with `on_document_uploaded` no-op hook | Khushi |
+| Test baseline | 14 of 17 tests stay in S1; 3 AI/Ollama tests move to Khushi | Khushi |
+| Work-order routes | Keep `/api/v1/approver/...` and `/api/v1/technician/...` in S1; add `/api/v1/work-orders` aliases in S6 | Pragathi (P4 builds on existing routes first) |
+| S1 `requirements.txt` | Remove `pillow` and `numpy`; keep remaining 15 core/test/lint packages; AI/RAG deps stay with Khushi | Pragathi (dependency consolidation) |
+| Schema initialization | Remove `Base.metadata.create_all()` from app startup/middleware; Alembic only | Team (informational) |
+| `DEV_MODE` default | Default `False` in `backend/app/config.py`; set `DEV_MODE=true` in `.env.example` | Team (informational) |
+| PlantGuard naming | Keep `@plantguard.io`, `cmms_session`/`cmms_refresh`, `plantguard_test` in S1; rename in follow-up PR | Team (informational) |
+| Health & 500 handler | Keep port `8000`, `500` JSON handler, and `{status, version, database, vector_mode}` | Pragathi, Khushi |
 
 ---
 
@@ -12,12 +46,13 @@ S1 transplants the reusable backend foundation from `_source/backend/` into `bac
 - Clean `backend/` package layout with modular models, routers, work-order module boundary, Alembic migrations, and idempotent seed CLI [`PR-PLAN.md` S1].
 - Explicit `.env` configuration loading (`pydantic-settings`), PostgreSQL primary database support, and SQLite fallback for local dev and tests [`app/config.py`, `app/database.py`, `.env.example`].
 - Working `GET /api/v1/health` endpoint [`app/main.py`].
-- Existing authentication, user/plant/asset-type/asset/rule CRUD, telemetry simulation, escalation tick, and work-order workflows preserved with baseline `pytest` and `ruff` checks passing.
+- Existing authentication, user/plant/asset-type/asset/rule/quota/document-storage CRUD, telemetry simulation, escalation tick, and `/approver/*` + `/technician/*` work-order workflows preserved with **14 of 17** baseline tests passing (3 AI/Ollama tests deferred to Khushi) and `ruff` clean.
 
 **What S1 does not deliver:**
 - **S2:** `Plant Admin` role and consistent plant-scope enforcement across all business endpoints [`PR-PLAN.md` S2].
 - **S3:** Public-to-authenticated Asset Explorer endpoints (`GET /api/v1/assets/{id}/components`, `is_demo` / `geometry_is_illustrative` flags, component metadata) [`PR-PLAN.md` S3].
-- **K1–K8 (Khushi):** Knowledge Hub ingestion, `rag_service`, `rag_hook`, `ai_router`, Copilot, and agent trace modules [`PR-PLAN.md` K1–K8].
+- **S6:** Thin `/api/v1/work-orders` aliases from `API_CONTRACTS.md` [`PR-PLAN.md` S6; `API_CONTRACTS.md`].
+- **K1–K8 (Khushi):** Knowledge ingestion/chunking/search (`rag_service`), AI providers (`ai_router`, `ai_status`), Copilot, and agent trace modules [`PR-PLAN.md` K1–K8].
 - **P1–P8 (Pragathi):** Frontend shell, Overview UI, Asset Studio, Maintenance UI, Integrations, Settings/About [`PR-PLAN.md` P1–P8].
 - Dockerfiles or container orchestration [`REQUIREMENTS.md` PLAT-01].
 
@@ -32,14 +67,15 @@ Target directory tree under `backend/` (PROPOSED split from `_source/backend/` t
 | `backend/app/main.py` | FastAPI app, lifespan, CORS, router mounting, health route | Shaman | Foundation entrypoint [`app/main.py`] |
 | `backend/app/config.py` | `Settings` loaded from `.env` | Shaman | Explicit `.env` loading [`app/config.py`] |
 | `backend/app/database.py` | SQLAlchemy engine, `SessionLocal`, `Base`, `get_db` | Shaman | PG primary + SQLite fallback [`app/database.py`] |
-| `backend/app/errors.py` | `ApiException` and exception handlers | Shaman | Shared JSON error shape [`app/errors.py`] |
+| `backend/app/errors.py` | `ApiException` and exception handlers (incl. `500` JSON) | Shaman | Shared JSON error shape [`app/errors.py`] |
 | `backend/app/security.py` | Password hashing, JWT cookies/headers, `get_current_user`, `require_roles` | Shaman | Auth & RBAC [`app/security.py`] |
 | `backend/app/audit.py` | `write_audit` helper | Shaman | Audit trail [`app/audit.py`] |
+| `backend/app/quotas.py` | Organization plan usage & quota checks | Shaman | Preserved in S1 [`app/quotas.py`] |
 | `backend/app/schemas.py` | Shared Pydantic v2 request/response schemas (or `app/schemas/` PROPOSED) | Shaman | Typed API schemas [`app/schemas.py`] |
 | `backend/app/models/` | Split SQLAlchemy ORM models package (PROPOSED; currently `app/models.py`) | Shaman | Final owner; Khushi proposes knowledge fields [`PR-PLAN.md`] |
-| `backend/app/work_orders/` | Work-order workflow service & domain logic (PROPOSED; split from `workspaces.py` / `telemetry_engine.py`) | Shaman | Pragathi consumes API; no duplicate persistence [`PR-PLAN.md`] |
-| `backend/app/routers/` | Versioned `/api/v1` routers (`auth`, `users`, `plants`, `asset_types`, `assets`, `rules`, `dashboard`, `telemetry`, `work_orders`) | Shaman | Platform/asset/WO routes; Khushi adds knowledge/copilot/trace routes later [`PR-PLAN.md`] |
-| `backend/app/knowledge/` | Knowledge ingestion, chunking, retrieval (not in S1) | Khushi | Shaman reviews auth/scope integration [`PR-PLAN.md`] |
+| `backend/app/work_orders/` | Work-order workflow service, `hooks.py` (`on_work_order_closed`) | Shaman | Pragathi consumes API; Khushi implements `hooks.py` in K-tasks [`PR-PLAN.md`] |
+| `backend/app/routers/` | Versioned `/api/v1` routers (`auth`, `users`, `plans`, `plants`, `asset_types`, `assets`, `rules`, `dashboard`, `telemetry`, `documents`, `work_orders`) | Shaman | Platform/asset/WO routes; Khushi owns ingestion hook & adds copilot/trace routes later [`PR-PLAN.md`] |
+| `backend/app/knowledge/` | Knowledge ingestion, chunking, retrieval (added in K1–K3; optional `hooks.py` for `on_document_uploaded`) | Khushi | Shaman reviews auth/scope integration [`PR-PLAN.md`] |
 | `backend/app/agents/`, `backend/app/providers/` | Bounded agent orchestrator & AI providers (not in S1) | Khushi | Added in K3–K7 [`PR-PLAN.md`] |
 | `backend/app/manifests/` | Canonical machine `.manifest.json` files + `manifests_loader.py` | Shaman | Single source of truth for S3/S4 [`app/manifests/`] |
 | `backend/app/data/` | Simulated replay inputs (`pump_telemetry.csv`, `mixer_telemetry.json`) | Shaman | Demo telemetry [`app/data/`] |
@@ -60,12 +96,13 @@ Target directory tree under `backend/` (PROPOSED split from `_source/backend/` t
 | Old path (`_source/backend/...`) | New location (`backend/...`) | Action | Notes |
 |---|---|---|---|
 | `app/__init__.py` | `app/__init__.py` | `move` | Package marker |
-| `app/main.py` | `app/main.py` | `move` | Remove `ai_status` and `ai`/`documents` router imports in S1 (PROPOSED) |
-| `app/config.py` | `app/config.py` | `move` | Keep core settings; document `SQLITE_FALLBACK_URL` handling (PROPOSED) |
+| `app/main.py` | `app/main.py` | `move` | Remove `ai_status` import/call, `ai` router mount, and `Base.metadata.create_all()` outside tests [`app/main.py`] |
+| `app/config.py` | `app/config.py` | `move` | Set `DEV_MODE: bool = False` (PROPOSED); skip AI-only settings (`GEMINI_*`, `GROQ_*`, `OLLAMA_*`, `AI_*`); align `SQLITE_FALLBACK_URL` (PROPOSED) |
 | `app/database.py` | `app/database.py` | `move` | PG primary + SQLite fallback [`app/database.py`] |
-| `app/errors.py` | `app/errors.py` | `move` | Add `500` JSON handler (PROPOSED) |
+| `app/errors.py` | `app/errors.py` | `move` | Add `500` JSON handler (PROPOSED) [`app/errors.py`] |
 | `app/security.py` | `app/security.py` | `move` | JWT + bcrypt + rate limiter + role deps [`app/security.py`] |
 | `app/audit.py` | `app/audit.py` | `move` | Audit log writer [`app/audit.py`] |
+| `app/quotas.py` | `app/quotas.py` | `move` | **Kept in S1** (used by `users.py`, `assets.py`, `plans.py`, `documents.py`, `test_roles_and_quotas.py`) [`app/quotas.py`] |
 | `app/schemas.py` | `app/schemas.py` | `keep` | Or `split` per domain later |
 | `app/models.py` | `app/models/` package | `split` | PROPOSED: split by domain (see Section 3.2) |
 | `app/manifests_loader.py` | `app/manifests_loader.py` | `move` | Loads 3 manifests [`app/manifests_loader.py`] |
@@ -74,31 +111,31 @@ Target directory tree under `backend/` (PROPOSED split from `_source/backend/` t
 | `app/scheduler.py` | `app/scheduler.py` | `move` | APScheduler escalation & telemetry replay [`app/scheduler.py`] |
 | `app/ws_manager.py` | `app/ws_manager.py` | `move` | WebSocket live broadcast manager [`app/ws_manager.py`] |
 | `app/telemetry_engine.py` | `app/telemetry_engine.py` | `move` | Rule eval + escalation tick [`app/telemetry_engine.py`] |
-| `app/seed.py` | `app/seed.py` (or `app/seed/`) | `split` | Remove `rag_service.ingest_document_sync` call & synthetic KB doc seeding in S1 (deferred to Khushi K2) |
+| `app/seed.py` | `app/seed.py` (or `app/seed/`) | `split` | Remove `rag_service.ingest_document_sync` & synthetic KB doc seeding in S1 (deferred to Khushi K2) [`app/seed.py`] |
 | `app/routers/auth.py` | `app/routers/auth.py` | `move` | Auth endpoints [`app/routers/auth.py`] |
-| `app/routers/users.py` | `app/routers/users.py` | `move` | Decouple from `quotas.py` if `quotas.py` is skipped (PROPOSED) |
-| `app/routers/plans.py` | `app/routers/plans.py` | `move` | Decouple from `quotas.py` if `quotas.py` is skipped (PROPOSED) |
+| `app/routers/users.py` | `app/routers/users.py` | `move` | Keep `quotas.py` usage [`app/routers/users.py`] |
+| `app/routers/plans.py` | `app/routers/plans.py` | `move` | Keep `quotas.py` usage [`app/routers/plans.py`] |
 | `app/routers/plants.py` | `app/routers/plants.py` | `move` | Plant CRUD [`app/routers/plants.py`] |
 | `app/routers/asset_types.py` | `app/routers/asset_types.py` | `move` | Asset type & manifest part routes [`app/routers/asset_types.py`] |
-| `app/routers/assets.py` | `app/routers/assets.py` | `move` | Decouple from `quotas.py` if skipped (PROPOSED) |
+| `app/routers/assets.py` | `app/routers/assets.py` | `move` | Keep `quotas.py` & `doc_to_out` usage [`app/routers/assets.py`] |
 | `app/routers/rules.py` | `app/routers/rules.py` | `move` | 3-tier rule CRUD [`app/routers/rules.py`] |
 | `app/routers/dashboard.py` | `app/routers/dashboard.py` | `move` | Dashboard, audit log, command center [`app/routers/dashboard.py`] |
 | `app/routers/telemetry.py` | `app/routers/telemetry.py` | `move` | Telemetry, alerts, WS live [`app/routers/telemetry.py`] |
-| `app/routers/workspaces.py` | `app/work_orders/` + `app/routers/work_orders.py` | `split` | PROPOSED: extract WO logic into `app/work_orders/`; remove `rag_hook` & `ai_status` calls in S1 |
-| `app/routers/documents.py` | — | `skip` (or defer to K1/K2) | Knowledge upload/ingest belongs to Khushi [`PR-PLAN.md`]; currently imported by `assets.py` & `plants.py` for `doc_to_out` |
-| `app/routers/ai.py` | — | `skip` | Deferred to Khushi K5 [`PR-PLAN.md`] |
+| `app/routers/documents.py` | `app/routers/documents.py` | `move` | **Kept in S1**; replace `rag_service.ingest_document*` calls with `on_document_uploaded` no-op hook (Section 3.3) [`app/routers/documents.py`] |
+| `app/routers/workspaces.py` | `app/work_orders/` + `app/routers/work_orders.py` | `split` | PROPOSED: keep `/approver/*` & `/technician/*` routes; replace `rag_hook.py` with `hooks.py` (Section 3.3); remove `/api/v1/ai/status` [`app/routers/workspaces.py`] |
+| `app/routers/ai.py` | — | `skip` | **SKIP list** (Khushi K5) |
 | `alembic.ini`, `alembic/*` | `alembic.ini`, `alembic/*` | `move` | Revisions `0001_initial`, `0002_plant_asset_documents`, `0003_full_platform_schema` |
 | `pytest.ini`, `ruff.toml` | `pytest.ini`, `ruff.toml` | `move` | Test and lint config |
-| `requirements.txt` | `requirements.txt` | `split` | Keep core runtime/test deps; move AI/RAG deps to Khushi list (Section 12) |
-| `tests/conftest.py`, `test_auth.py`, `test_assets_and_rules.py`, `test_roles_and_quotas.py`, `test_phase_a_rbac_and_schema.py`, `test_phase_b_admin.py`, `test_phase_c_telemetry_and_escalation.py`, `test_phase_d_workflows.py` | `tests/*` | `move` | Adapt tests that touch skipped files (`quotas.py`, `ai_status.py`, `documents.py`) — see Section 11 & 15 |
-| `tests/test_phase_e_ai_and_rag.py` | — | `skip` | Deferred to Khushi K2–K8 |
-| `scripts/eval_rag.py` | — | `skip` | Deferred to Khushi K8 |
+| `requirements.txt` | `requirements.txt` | `split` | Keep 15 core/test/lint packages; remove `pillow` & `numpy`; AI/RAG deps to Khushi (Section 12) |
+| `tests/` (`conftest.py`, `test_auth.py`, `test_assets_and_rules.py`, `test_roles_and_quotas.py`, `test_phase_b_admin.py`, `test_phase_c_telemetry_and_escalation.py`, `test_phase_d_workflows.py`) | `tests/*` | `move` | 11 tests stay intact |
+| `tests/test_phase_a_rbac_and_schema.py` | `tests/test_phase_a_rbac_and_schema.py` | `split` | 3 tests stay in S1; `test_ollama_startup_check_falls_back_to_mock` moves to Khushi |
+| `tests/test_phase_e_ai_and_rag.py` | — | `skip` | Both tests move to Khushi K2–K8 |
+| `scripts/eval_rag.py` | — | `skip` | Moves to Khushi K8 |
 | `app/rag_service.py` | — | `skip` | **SKIP list** (Khushi K2/K3) |
-| `app/rag_hook.py` | — | `skip` | **SKIP list** (Khushi/S6 integration) |
+| `app/rag_hook.py` | — | `skip` | **SKIP list** (replaced by `app/work_orders/hooks.py` no-op hook) |
 | `app/ai_router.py` | — | `skip` | **SKIP list** (Khushi K5) |
 | `app/ai_models.json` | — | `skip` | **SKIP list** (Khushi K5) |
 | `app/ai_status.py` | — | `skip` | **SKIP list** (Khushi K5 / Pragathi P6) |
-| `app/quotas.py` | — | `skip` | **SKIP list** (see Section 15 regarding `users.py`, `assets.py`, `plans.py`, `test_roles_and_quotas.py`) |
 | `Dockerfile` | — | `skip` | **SKIP list** (no Docker requirement) |
 | `storage/` | — | `skip` | **SKIP list** (runtime local files) |
 | `.ruff_cache` | — | `skip` | **SKIP list** (tool cache) |
@@ -109,8 +146,8 @@ Every class currently in `_source/backend/app/models.py` maps to a target module
 
 | Existing class (`_source/backend/app/models.py`) | Target module (PROPOSED) | Notes |
 |---|---|---|
-| `EmbeddingVector` | `app/models/types.py` (or `app/knowledge/` in K1) | `TypeDecorator` for `Vector(768)` / `JSON` [`app/models.py`] |
-| `SearchTSVector` | `app/models/types.py` (or `app/knowledge/` in K1) | `TypeDecorator` for `TSVECTOR` / `Text` [`app/models.py`] |
+| `EmbeddingVector` | `app/models/types.py` | `TypeDecorator` for `Vector(768)` / `JSON` [`app/models.py`] |
+| `SearchTSVector` | `app/models/types.py` | `TypeDecorator` for `TSVECTOR` / `Text` [`app/models.py`] |
 | `Plan` | `app/models/org.py` | Organization plan limits [`app/models.py`] |
 | `Organization` | `app/models/org.py` | Tenant organization [`app/models.py`] |
 | `Plant` | `app/models/org.py` | Physical plant (`MAIN`, `PLANT-B`) [`app/models.py`] |
@@ -129,15 +166,42 @@ Every class currently in `_source/backend/app/models.py` maps to a target module
 | `WorkOrder` | `app/models/work_order.py` | Escalated/manual work orders & QA state [`app/models.py`] |
 | `AuditLog` | `app/models/audit.py` | Action audit entries [`app/models.py`] |
 
+### 3.3 Extension hooks for Khushi (PROPOSED — needs sign-off: Khushi)
+
+`_source/backend/app/rag_hook.py` is **not** moved to S1. Verified call sites in `_source/backend/`:
+- `app/routers/workspaces.py` calls `summarize_part_history(db, w)`, `summarize_repair_compliance(db, w)`, and `auto_embed_closed_work_order(db, wo)` [`app/routers/workspaces.py`, `app/rag_hook.py`]. (`assets.py` and `documents.py` have no `rag_hook` calls.)
+- `app/routers/documents.py` calls `ingest_document` / `ingest_document_sync` from `app/rag_service.py` inside `_schedule_or_run_ingest` [`app/routers/documents.py`].
+
+**S1 hook contract (PROPOSED):**
+1. **Work-order close hook** (`backend/app/work_orders/hooks.py`):
+   ```python
+   def on_work_order_closed(db: Session, work_order: WorkOrder) -> None:
+       """No-op in S1. Khushi implements RAG indexing in K-tasks."""
+       return None
+   ```
+   *(Called from `qa-close` in `work_orders` where `auto_embed_closed_work_order(db, wo)` currently runs. Existing deterministic SQL/metadata helpers `summarize_part_history` and `summarize_repair_compliance` without `rag_service` import either remain as local non-AI helpers in `backend/app/work_orders/` or return `None` until K-tasks; `test_phase_d_workflows.py` passes with either.)*
+2. **Document upload hook** (`backend/app/knowledge/hooks.py` or `backend/app/documents/hooks.py`):
+   ```python
+   def on_document_uploaded(
+       db: Session,
+       document: Document,
+       background_tasks: BackgroundTasks | None = None,
+   ) -> None:
+       """No-op in S1 (leaves document.status='pending'). Khushi implements ingestion in K2."""
+       return None
+   ```
+   *(Called from `_schedule_or_run_ingest` in `app/routers/documents.py`. `test_phase_b_admin.py` explicitly allows `"pending"`, `"processing"`, or `"ready"`.)*
+
 ---
 
 ## 4. How to run, no Docker
 
-All commands below are for **Windows PowerShell** from `backend/` (once S1 is transplanted from `_source/backend/`). No Docker is required [`REQUIREMENTS.md` PLAT-01].
+All commands below are for **Windows PowerShell** from `backend/`. No Docker is required [`REQUIREMENTS.md` PLAT-01].
 
 **Database selection & `DATABASE_URL` formats:**
 - **PostgreSQL (primary):** `postgresql+psycopg://postgres:postgres@localhost:5432/mfg_visualiq` [`.env.example`]. (`config.py` `normalize_database_url` also normalizes `postgres://` and `postgresql://` to `postgresql+psycopg://` [`app/config.py`].)
-- **SQLite (dev and default test fallback):** `sqlite:///./mfg_visualiq.db` [`.env.example`] (note: `_source/backend/app/config.py` currently defaults to `sqlite:///./cmms_dev.db`). Default `pytest` uses an isolated temporary SQLite file `<tmp_path>/test_cmms.db` [`tests/conftest.py`]; setting `$env:TEST_USE_POSTGRES = "1"` runs tests against PostgreSQL database `plantguard_test` [`tests/conftest.py`].
+- **SQLite (dev and default test fallback):** `sqlite:///./mfg_visualiq.db` [`.env.example`] (`_source/backend/app/config.py` currently defaults to `sqlite:///./cmms_dev.db`). Default `pytest` uses an isolated temporary SQLite file `<tmp_path>/test_cmms.db` [`tests/conftest.py`]; setting `$env:TEST_USE_POSTGRES = "1"` runs tests against PostgreSQL database `plantguard_test` [`tests/conftest.py`].
+- **Schema initialization rule:** `Base.metadata.create_all()` must **NOT** run at app startup or in request middleware outside tests. Run `alembic upgrade head` before starting the server.
 
 1. **Setup (Python 3.12+ virtual environment & dependencies):**
    ```powershell
@@ -147,9 +211,8 @@ All commands below are for **Windows PowerShell** from `backend/` (once S1 is tr
    pip install -r requirements.txt
    Copy-Item ..\.env.example .env
    ```
-   *(Edit `.env` to choose PostgreSQL `DATABASE_URL` or SQLite `DATABASE_URL=sqlite:///./mfg_visualiq.db`.)*
 
-2. **Migrate (uses `DATABASE_URL` from `.env` via `alembic/env.py`):**
+2. **Migrate (Alembic is the sole schema path; reads `DATABASE_URL` via `alembic/env.py`):**
    ```powershell
    alembic upgrade head
    ```
@@ -180,7 +243,7 @@ All commands below are for **Windows PowerShell** from `backend/` (once S1 is tr
 
 ## 5. Environment variables
 
-Sources: `.env.example`, `_source/backend/app/config.py`, and `_source/backend/tests/conftest.py`. No real secret values are listed.
+Sources: `.env.example`, `_source/backend/app/config.py`, and `_source/backend/tests/conftest.py`. AI-related configuration and environment variables (`AZURE_OPENAI_*`, `AZURE_AI_SEARCH_*`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `CEREBRAS_API_KEY`, `OPENROUTER_API_KEY`, `XAI_API_KEY`, `MISTRAL_API_KEY`, `OLLAMA_*`, `AI_*`) are **skipped in S1** and belong to Khushi. No real secret values are listed.
 
 | Name | Purpose | Default | Required |
 |---|---|---|---|
@@ -188,7 +251,7 @@ Sources: `.env.example`, `_source/backend/app/config.py`, and `_source/backend/t
 | `POSTGRES_URL` | Precedence override checked before `DATABASE_URL` [`app/config.py`] | Unset | No |
 | `SQLITE_FALLBACK_URL` | Documented fallback URL in `.env.example` (not read in `_source/backend/app/config.py` — PROPOSED) | `sqlite:///./mfg_visualiq.db` | No |
 | `SECRET_KEY` | HS256 JWT signing secret [`app/security.py`] | `dev-cmms-secret-key-change-in-production` [`app/config.py`] | Yes in non-dev; set in `.env` |
-| `STORAGE_DIR` | Local upload directory outside frontend public dir [`app/config.py`] | `./storage` | No |
+| `STORAGE_DIR` | Local upload directory for `documents` and `evidence` [`app/config.py`] | `./storage` | No |
 | `CORS_ORIGINS` | Comma-separated allowed frontend origins [`app/config.py`] | `http://localhost:5173,http://127.0.0.1:5173` | No |
 | `ALLOW_PUBLIC_SIGNUP` | Allow public technician signup after first admin exists [`app/routers/auth.py`] | `False` | No |
 | `COOKIE_SECURE` | Set `Secure` flag on auth cookies [`app/security.py`] | `False` (unless `VERCEL=1`) | No |
@@ -196,10 +259,8 @@ Sources: `.env.example`, `_source/backend/app/config.py`, and `_source/backend/t
 | `REFRESH_TOKEN_EXPIRE_DAYS` | Refresh JWT lifetime in days [`app/config.py`] | `7` | No |
 | `AUTH_COOKIE_NAME` | Access cookie name [`app/config.py`] | `cmms_session` | No |
 | `REFRESH_COOKIE_NAME` | Refresh cookie name [`app/config.py`] | `cmms_refresh` | No |
-| `DEV_MODE` | Enables `POST /api/v1/auth/dev-switch` [`app/routers/auth.py`] | `True` | No |
+| `DEV_MODE` | Enables `POST /api/v1/auth/dev-switch` [`app/routers/auth.py`] | `False` in `backend/app/config.py` (PROPOSED; currently `True` in `_source/backend/app/config.py`); `DEV_MODE=true` in `.env.example` (PROPOSED; currently omitted in `.env.example`) | No |
 | `TEST_USE_POSTGRES` | Switches `pytest` fixture to PostgreSQL `plantguard_test` [`tests/conftest.py`] | Unset (`0`) | No |
-
-*Note: Optional AI/Azure variables in `.env.example` (`AZURE_OPENAI_*`, `AZURE_AI_SEARCH_*`) and `_source/backend/app/config.py` (`GEMINI_API_KEY`, `GROQ_API_KEY`, `CEREBRAS_API_KEY`, `OPENROUTER_API_KEY`, `XAI_API_KEY`, `MISTRAL_API_KEY`, `OLLAMA_*`, `AI_*`) are not required in S1 and belong to Khushi's K5 provider configuration.*
 
 ---
 
@@ -246,7 +307,7 @@ All handled errors return one consistent JSON shape [`app/errors.py`]:
   - `413`: Upload exceeds max bytes (`file_too_large`).
   - `422`: Request validation / domain validation error (`validation_error`, `out_of_range`, `invalid_metric`, `invalid_sla`, `invalid_auto_approve`, `missing_notify_roles`, `invalid_file_type`, `empty_file`, `invalid_telemetry_file`).
   - `429`: Login rate limit exceeded (`rate_limited`).
-- **PROPOSED (`500`):** `_source/backend/app/errors.py` does not currently register a catch-all `Exception` handler. S1 proposes adding a `500` handler returning `{"code": "internal_error", "message": "An unexpected error occurred."}` with no stack trace leaked [`REQUIREMENTS.md` PLAT-03].
+- **PROPOSED (`500`):** `_source/backend/app/errors.py` does not currently register a catch-all `Exception` handler. S1 adds a `500` handler returning `{"code": "internal_error", "message": "An unexpected error occurred."}` with no stack trace leaked [`REQUIREMENTS.md` PLAT-03].
 
 ---
 
@@ -283,7 +344,7 @@ Comparison of planned roles in `PR-PLAN.md` / `REQUIREMENTS.md` (`PLAT-02`) vs e
 | `Technician` (`technician`) | Yes | Enforced via `require_technician`; plant-scoped in telemetry/workspace routes when `plant_id` is set [`app/security.py`] |
 | `Approver` (`approver`) | Yes | Enforced via `require_approver`; plant-scoped in telemetry/workspace routes when `plant_id` is set [`app/security.py`] |
 
-**Seeded DEMO users per role** (emails only; no passwords) [`app/seed.py`]:
+**Seeded DEMO users per role** (emails only; no passwords; PlantGuard domain kept in S1) [`app/seed.py`]:
 - **Admin (DEMO):** `admin@plantguard.io` (`plant_id = null`)
 - **Plant Admin:** None seeded in `_source` (PROPOSED for S2)
 - **Approver (DEMO):** `approver@plantguard.io` (assigned to `MAIN` plant)
@@ -295,21 +356,26 @@ Comparison of planned roles in `PR-PLAN.md` / `REQUIREMENTS.md` (`PLAT-02`) vs e
 
 ## 10. Health endpoint
 
-- **Existing route (`_source/backend/app/main.py`):** `GET /api/v1/health` executes `SELECT 1` against the configured database and returns:
+- **Existing route (`_source/backend/app/main.py`):** `GET /api/v1/health` executes `SELECT 1` against the configured database and currently returns `{"status": "ok", "vector_mode": "<mode>"}`.
+- **S1 contract response (PROPOSED additions):**
   ```json
   {
     "status": "ok",
+    "version": "1.0.0",
+    "database": "sqlite",
     "vector_mode": "sqlite_numpy"
   }
   ```
-  *(Values for `vector_mode` in `app/database.py`: `"sqlite_numpy"`, `"postgres_numpy"`, or `"pgvector"`.)*
-- **PROPOSED S1 alignment:** Keep `"status": "ok"` and `"vector_mode"` for backward compatibility, and optionally add `"database"` (`"sqlite"` | `"postgresql"`) and `"version"` (`"0.1.0"`) once agreed with Pragathi and Khushi.
+  - `status`: `"ok"` [`app/main.py`]
+  - `version`: application version string (`app.version` in `app/main.py`) (PROPOSED)
+  - `database`: active SQLAlchemy dialect (`"sqlite"` or `"postgresql"`) (PROPOSED)
+  - `vector_mode`: preserved for backward compatibility (`"sqlite_numpy"`, `"postgres_numpy"`, or `"pgvector"`) [`app/database.py`]
 
 ---
 
 ## 11. Existing features that must keep working
 
-**Baseline statement:** 17 pytest tests pass and `ruff` is clean on the staged `_source/backend/` baseline.
+**Baseline statement:** 17 pytest tests pass and `ruff` is clean on the staged `_source/backend/` baseline. For S1, **14 of 17 tests stay in S1 and 3 are deferred to Khushi**.
 
 ### Preserved routes
 
@@ -323,7 +389,8 @@ Comparison of planned roles in `PR-PLAN.md` / `REQUIREMENTS.md` (`PLAT-02`) vs e
   - `POST /api/v1/alerts/{alert_id}/raise-work-order`
   - `POST /api/v1/alerts/{alert_id}/dismiss`
   - `WS /api/v1/ws/live`
-- **Escalation & Work Orders (`app/routers/workspaces.py`, `app/telemetry_engine.py`):**
+- **Escalation & Work Orders (`app/routers/workspaces.py` -> `app/work_orders/` + `app/routers/work_orders.py`, `app/telemetry_engine.py`):**
+  - Keep existing `/approver/...` and `/technician/...` routes in S1 (Pragathi's P4 can build on these first; thin `/api/v1/work-orders` aliases from `API_CONTRACTS.md` arrive in **S6**, not S1):
   - `GET /api/v1/evidence/{filename}`
   - `GET /api/v1/approver/queues`
   - `GET /api/v1/approver/work-orders`
@@ -338,24 +405,27 @@ Comparison of planned roles in `PR-PLAN.md` / `REQUIREMENTS.md` (`PLAT-02`) vs e
   - `POST /api/v1/technician/work-orders/{wo_id}/submit-qa`
   - `GET /api/v1/technician/history`, `GET /api/v1/technician/assets`, `GET /api/v1/technician/assets/{asset_id}`
   - `GET /api/v1/plants/{plant_id}/overview`
-- **Rules & Core Admin (`app/routers/rules.py`, `assets.py`, `asset_types.py`, `plants.py`, `users.py`, `plans.py`, `dashboard.py`):**
+- **Documents (`app/routers/documents.py`, ingestion replaced by no-op hook):**
+  - `GET/POST /api/v1/asset-types/{type_id}/documents`, `GET/POST /api/v1/plants/{plant_id}/documents`, `GET/POST /api/v1/assets/{asset_id}/documents`, `GET /api/v1/documents/{doc_id}/download`, `DELETE /api/v1/documents/{doc_id}`
+- **Rules, Quotas, & Core Admin (`app/routers/rules.py`, `assets.py`, `asset_types.py`, `plants.py`, `users.py`, `plans.py`, `dashboard.py`):**
   - `GET/POST /api/v1/rules`, `GET/PUT/DELETE /api/v1/rules/{rule_id}`, `PATCH /api/v1/rules/{rule_id}/enabled`, `POST /api/v1/rules/{rule_id}/duplicate`
   - `GET/POST /api/v1/assets`, `GET /api/v1/assets/check-tag`, `GET/PATCH /api/v1/assets/{asset_id}`, `POST /api/v1/assets/{asset_id}/deactivate|reactivate`
   - `GET /api/v1/asset-models`, `GET/POST /api/v1/asset-types`, `GET/PATCH /api/v1/asset-types/{type_id}`, `PATCH /api/v1/asset-types/{type_id}/parts/{part_id}`, `GET/PUT /api/v1/asset-types/{type_id}/metrics`
-  - `GET/POST /api/v1/plants`, `GET/PATCH /api/v1/plants/{plant_id}`, `GET/POST /api/v1/users`, `PATCH /api/v1/users/{user_id}`, `GET /api/v1/dashboard`, `GET /api/v1/audit-log`, `GET /api/v1/command-center`
+  - `GET/POST /api/v1/plants`, `GET/PATCH /api/v1/plants/{plant_id}`, `GET/POST /api/v1/users`, `PATCH /api/v1/users/{user_id}`, `GET/POST/PATCH /api/v1/plans`, `GET /api/v1/organization`, `POST /api/v1/organization/plan`, `GET /api/v1/dashboard`, `GET /api/v1/audit-log`, `GET /api/v1/command-center`
 
-### Baseline test coverage (`_source/backend/tests/`, 17 tests total)
+### Test baseline split (`14 of 17, 3 deferred`)
 
-| Test file | Count | What it covers | S1 note |
-|---|---|---|---|
-| `test_auth.py` | 4 | First-admin signup, public signup, login rate limiting, forced password change | Keep as-is |
-| `test_assets_and_rules.py` | 1 | Asset types, part rename, doc upload/download, plant/asset CRUD, rule validation, dashboard, command center | Touches `documents` upload |
-| `test_roles_and_quotas.py` | 2 | Non-admin 403 checks; user/asset/plan quota limits | Touches `quotas.py` (on SKIP list — see Section 15) |
-| `test_phase_a_rbac_and_schema.py` | 4 | Alembic upgrade from scratch, CHLF 4 parts + explode vectors, 3-role RBAC + plant scope, Ollama mock fallback | `test_ollama_startup_check_falls_back_to_mock` imports `ai_status.py` (on SKIP list) |
-| `test_phase_b_admin.py` | 1 | Explode vector update, NIS asset creation, `.md`/`.txt` upload, 3-tier rules | Touches `documents` upload |
-| `test_phase_c_telemetry_and_escalation.py` | 2 | CSV replay, 3-tier fault injection, dedup, fast-forward auto-approve, duration window, Tier 3 raise-WO | Keep as-is |
-| `test_phase_d_workflows.py` | 1 | Full Tier 1/2/3 WO lifecycles, evidence upload/download, QA close, hold, plant RBAC | Calls `workspaces.py` (which currently imports `rag_hook.py`) |
-| `test_phase_e_ai_and_rag.py` | 2 | AI router failover/cooldown & RAG hybrid retrieval/abstention/auto-embed | Deferred to Khushi (uses `ai_router.py` & `rag_service.py`) |
+| Test file (`_source/backend/tests/`) | Total | Stays in S1 | Moves to Khushi | Details |
+|---|---|---|---|---|
+| `test_auth.py` | 4 | 4 | 0 | `test_first_signup_creates_admin_and_closes_second_signup`, `test_public_signup_creates_inactive_technician`, `test_login_rate_limiting`, `test_forced_password_change` |
+| `test_assets_and_rules.py` | 1 | 1 | 0 | `test_asset_type_part_rename_document_upload_asset_and_rule_validation` |
+| `test_roles_and_quotas.py` | 2 | 2 | 0 | `test_non_admin_gets_403_on_admin_endpoints`, `test_quotas_for_users_assets_documents_and_plan_switch` |
+| `test_phase_a_rbac_and_schema.py` | 4 | 3 | 1 | Stays: Alembic scratch migration, CHLF 4 parts + explode vectors, 3-role RBAC + plant scope. Moves to Khushi: `test_ollama_startup_check_falls_back_to_mock` (imports `ai_status`) |
+| `test_phase_b_admin.py` | 1 | 1 | 0 | `test_phase_b_explode_vector_txt_md_docs_nis_asset_and_three_tier_rules` |
+| `test_phase_c_telemetry_and_escalation.py` | 2 | 2 | 0 | `test_phase_c_three_tier_fault_injection_dedup_and_fast_forward`, `test_phase_c_csv_upload_and_duration_window_evaluation` |
+| `test_phase_d_workflows.py` | 1 | 1 | 0 | `test_phase_d_tier1_tier2_tier3_lifecycles_and_plant_rbac` |
+| `test_phase_e_ai_and_rag.py` | 2 | 0 | 2 | Moves to Khushi: `test_phase_e_router_failover_cooldown_vision_filter_and_mock_fallback`, `test_phase_e_rag_ingestion_hybrid_retrieval_abstention_and_wo_auto_embed` |
+| **Total** | **17** | **14** | **3** | **S1 PR must report: "14 of 17, 3 deferred"** |
 
 ---
 
@@ -363,7 +433,7 @@ Comparison of planned roles in `PR-PLAN.md` / `REQUIREMENTS.md` (`PLAT-02`) vs e
 
 ### Kept in `backend/requirements.txt` for S1
 
-Derived from `_source/backend/requirements.txt` (core API, ORM, auth, scheduler, test, and lint):
+Derived from `_source/backend/requirements.txt` (`pillow` and `numpy` removed; needs sign-off from Pragathi):
 
 - `fastapi>=0.115.0`
 - `uvicorn[standard]>=0.32.0`
@@ -377,7 +447,6 @@ Derived from `_source/backend/requirements.txt` (core API, ORM, auth, scheduler,
 - `python-multipart>=0.0.12`
 - `email-validator>=2.2.0`
 - `apscheduler>=3.10.4`
-- `pillow>=11.0.0` *(Note: not imported in `_source/backend/app/` today; confirm with Pragathi if kept now for P3 image validation or deferred)*
 - `pytest>=8.3.0`
 - `httpx>=0.27.0`
 - `ruff>=0.8.0`
@@ -386,8 +455,8 @@ Derived from `_source/backend/requirements.txt` (core API, ORM, auth, scheduler,
 
 - `litellm>=1.60.0` *(in `_source/backend/requirements.txt`)*
 - `pymupdf4llm>=0.0.17` / `pymupdf*` *(`pymupdf4llm>=0.0.17` in `_source/backend/requirements.txt`)*
-- `pgvector>=0.3.6` *(in `_source/backend/requirements.txt`; `models.py` `EmbeddingVector` only imports `pgvector.sqlalchemy` lazily when PostgreSQL `vector` extension is active)*
-- `numpy>=2.0.0` *(in `_source/backend/requirements.txt`; unused in S1 when `rag_service.py` is skipped)*
+- `pgvector>=0.3.6` *(in `_source/backend/requirements.txt`; `models.py` `EmbeddingVector` imports `pgvector.sqlalchemy` lazily only when PostgreSQL `vector` extension is active)*
+- `numpy>=2.0.0` *(in `_source/backend/requirements.txt`; unused in S1)*
 - `openai` *(PROPOSED — not in `_source/backend/requirements.txt`)*
 - `onnxruntime` *(PROPOSED — not in `_source/backend/requirements.txt`)*
 - `tiktoken` *(PROPOSED — not in `_source/backend/requirements.txt`)*
@@ -398,11 +467,13 @@ Derived from `_source/backend/requirements.txt` (core API, ORM, auth, scheduler,
 
 ## 13. Done criteria for S1
 
-- [ ] Backend transplants cleanly to `backend/` and starts locally with `uvicorn` without Docker [`PR-PLAN.md` S1]
-- [ ] `alembic upgrade head` works on an empty DB (SQLite and PostgreSQL) [`PR-PLAN.md` S1]
+- [ ] Backend transplants cleanly to `backend/` and starts locally on port `8000` with `uvicorn` without Docker [`PR-PLAN.md` S1]
+- [ ] `Base.metadata.create_all()` does NOT run at app startup or middleware outside tests; `alembic upgrade head` works on an empty DB (SQLite and PostgreSQL) as the sole schema path [`PR-PLAN.md` S1]
 - [ ] `python -m app.seed` and `python -m app.seed --demo` succeed, and running seed twice creates no duplicates [`PR-PLAN.md` S1]
-- [ ] `GET /api/v1/health` returns `200` with `{"status": "ok", ...}` [`PR-PLAN.md` S1]
-- [ ] Baseline `pytest` suite passes (17 existing tests preserved/scoped accurately — see Section 15)
+- [ ] `GET /api/v1/health` returns `200` with `{"status": "ok", "version": ..., "database": ..., "vector_mode": ...}` [`PR-PLAN.md` S1]
+- [ ] Unhandled exceptions return `500` JSON (`{"code": "internal_error", ...}`) with no stack trace
+- [ ] `DEV_MODE` defaults to `False` in `backend/app/config.py` and `.env.example` sets `DEV_MODE=true`
+- [ ] Pytest passes **14 of 17** baseline tests (3 AI/Ollama tests deferred to Khushi)
 - [ ] `ruff check .` is clean on `backend/`
 
 ---
@@ -410,21 +481,26 @@ Derived from `_source/backend/requirements.txt` (core API, ORM, auth, scheduler,
 ## 14. Honest limitations and demo-data notes
 
 - All telemetry streams (`pump_telemetry.csv`, `mixer_telemetry.json`), fault injections, and escalation fast-forwards are **DEMO / simulated**; no live PLC, SCADA, or machine control exists [`app/telemetry_engine.py`, `REQUIREMENTS.md`].
-- Default `SECRET_KEY` (`dev-cmms-secret-key-change-in-production`) and `DEV_MODE=True` in `app/config.py` are strictly for local POC development [`app/config.py`].
-- `ensure_db_initialized()` in `app/main.py` calls `Base.metadata.create_all()` on startup/request outside pytest, and `seed_database` seeds `@plantguard.io` / `CMMS Admin API` legacy names [`app/main.py`, `app/seed.py`].
+- Default `SECRET_KEY` (`dev-cmms-secret-key-change-in-production`) in `app/config.py` and `DEV_MODE=true` in `.env.example` are strictly for local POC development [`app/config.py`].
+- Legacy PlantGuard naming (`@plantguard.io` demo emails, `cmms_session` / `cmms_refresh` cookies, `plantguard_test` PostgreSQL test DB, `CMMS Admin API` FastAPI title) is intentionally preserved in S1 and scheduled for a follow-up rename PR after S1 is green [`app/seed.py`, `app/config.py`, `tests/conftest.py`].
+- Document uploads via `app/routers/documents.py` store files locally and persist metadata in S1, but chunking/embedding/search is a no-op until Khushi implements `on_document_uploaded` in K2.
 - Rate limiting (`_LOGIN_ATTEMPTS`), WebSocket connections (`ws_manager`), and custom uploaded telemetry replay buffers (`_CUSTOM_REPLAY_BUFFERS`) are in-memory single-process structures [`app/security.py`, `app/ws_manager.py`, `app/telemetry_engine.py`].
-- `test_phase_a_rbac_and_schema.py` and `tests/conftest.py` hardcode `plantguard_test` as the PostgreSQL test database name [`tests/conftest.py`].
 
 ---
 
 ## 15. Open questions and items I could not verify
 
-1. **UNKNOWN (SKIP list vs existing imports):** `quotas.py`, `ai_status.py`, and `rag_hook.py` are on the S1 SKIP list, but `_source/backend/app/routers/users.py`, `assets.py`, `plans.py`, `workspaces.py`, `main.py`, `tests/test_roles_and_quotas.py`, and `tests/test_phase_a_rbac_and_schema.py` import them. Should S1 stub/decouple those calls (breaking `test_roles_and_quotas` quota checks and `test_ollama_startup_check_falls_back_to_mock`), or keep minimal `quotas.py` until plans are removed?
-2. **UNKNOWN (17 tests vs skipping AI/RAG):** `tests/test_phase_e_ai_and_rag.py` contains 2 of the 17 baseline tests and imports `app.ai_router` (SKIP list). Does S1 keep 15 active tests (deferring 2 to Khushi) or how should the 17-test baseline be tracked across S1?
-3. **UNKNOWN (`workspaces.py` vs `API_CONTRACTS.md` work-order routes):** `API_CONTRACTS.md` lists `GET/POST/PATCH /api/v1/work-orders`, `/approve`, `/reject`, whereas `_source/backend/app/routers/workspaces.py` implements `/api/v1/approver/work-orders/*` and `/api/v1/technician/work-orders/*`. Confirm whether `/api/v1/work-orders` aliases are added in S6 or if Pragathi's P4 consumes the existing routes.
-4. **UNKNOWN (`documents.py` in S1):** `_source/backend/app/routers/assets.py` imports `doc_to_out` from `documents.py`, and `test_assets_and_rules.py` + `test_phase_b_admin.py` upload documents via `documents.py`. Confirm whether `documents.py` stays temporarily in S1 (with ingest stubbed) or is replaced before S1 merges.
-5. **UNKNOWN (`Pillow` dependency):** `pillow>=11.0.0` is in `_source/backend/requirements.txt` but has zero imports in `_source/backend/app/`. Confirm with Pragathi whether to keep it in S1 for P3 or add it in P3.
-6. **Note on command execution:** `pytest` and `ruff` were not executed in this documentation-only pass (read-only command constraint); test counts (`17`) were verified by static inspection of `_source/backend/tests/test_*.py`.
+1. **Pillow (`pillow>=11.0.0`) for P3 (Owner: Pragathi):** Removed from S1 `requirements.txt` because it has zero imports in `_source/backend/app/`. Confirm whether Pragathi will add `pillow` back in P3 (Asset Studio image intake) or wants it consolidated now.
+2. **Note on command execution:** `pytest` and `ruff` were not executed in this documentation-only pass (read-only command constraint); test counts (`17`, split `14 / 3`) and call sites were verified by static inspection of `_source/backend/`.
+
+---
+
+## Sign-off
+
+| Reviewer | What they confirm | Status | Date |
+|---|---|---|---|
+| Khushi | Extension hook signatures (`on_work_order_closed`, `on_document_uploaded`), skipped AI/RAG files, and 14/3 test split | | |
+| Pragathi | Keeping `/approver/*` & `/technician/*` routes for P4 first (aliases in S6), `requirements.txt` minus `pillow`/`numpy`, health/error shapes | | |
 
 ---
 
@@ -458,6 +534,7 @@ Files read to produce this contract:
 - `_source/backend/app/seed.py`
 - `_source/backend/app/audit.py`
 - `_source/backend/app/quotas.py`
+- `_source/backend/app/rag_hook.py`
 - `_source/backend/app/manifests_loader.py`
 - `_source/backend/app/scheduler.py`
 - `_source/backend/app/ws_manager.py`

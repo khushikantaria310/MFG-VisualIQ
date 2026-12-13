@@ -1,6 +1,30 @@
 # S3 Asset & Component Contract
 
-**Status:** DRAFT | **Owner:** Shaman | **Reviewers:** Pragathi, Khushi | **Date:** 2026-12-13 | **Version:** 0.1
+**Status:** PROPOSED FOR REVIEW | **Owner:** Shaman | **Reviewers:** Pragathi, Khushi | **Date:** 2026-12-13 | **Version:** 0.2
+
+---
+
+## Changelog (v0.1 -> v0.2)
+
+- Updated status to `PROPOSED FOR REVIEW` and version to `0.2`.
+- Added **Decisions** table near the top and **Sign-off** table at the end.
+- Updated `GET /api/v1/assets` query filters to keep `asset_type_id` (`int`, existing) and **add** `model_key` (`str`, PROPOSED); removed `asset_type` query parameter.
+- Clarified Section 4 & 5 pump parts scope: S4 adds `impeller`, `shaft`, `bearings`, `coupling`, and `seal` to `nis_50_32_160` only (`chlf_12_20` later if time allows), without inventing `component_id` strings; added an **ILLUSTRATIVE** nesting proposal (`impeller`, `seal` under `pumpVolute`; `shaft`, `bearings`, `coupling` under `adapterBracket`).
+- Added nullable `function`, `material`, and `notes` to `TypePart` (`type_parts`); fixed asset-level `manufacturer` to `null`; populated `rated_specs` solely from facts present in manifest names/descriptions (`{"motor_power_kw": 0.55}` for `nis_50_32_160`, `null` for `chlf_12_20` and `fanel_mikser`); required generic `is_demo`-marked descriptions.
+- Clarified access control: all four S3 endpoints require authentication for all roles via the single plant-scope dependency hook; enforcement arrives in S2.
+- Replaced resolved open questions with remaining open items and assigned owners (`S4 geometry`, `team`).
+
+---
+
+## Decisions
+
+| Decision | Choice | Needs sign-off from |
+|---|---|---|
+| Asset query filters | Keep `asset_type_id` (existing) and add `model_key`; do not add `asset_type` | Pragathi, Khushi |
+| Pump parts scope | S4 adds `impeller`, `shaft`, `bearings`, `coupling`, `seal` to `nis_50_32_160` only (`chlf_12_20` later if time allows); no invented IDs | Shaman (S4), Pragathi, Khushi |
+| Illustrative component nesting | `impeller` & `seal` under `pumpVolute`; `shaft`, `bearings` & `coupling` under `adapterBracket` (finalized in S4 against real geometry) | Shaman (S4), Pragathi |
+| Component & asset metadata | Add nullable `function`, `material`, `notes` to `TypePart`; `manufacturer` stays `null`; `rated_specs` from manifest facts only (`0.55` kW on `nis_50_32_160`, else `null`) | Pragathi, Khushi |
+| Endpoint access | All roles authenticated via single plant-scope dependency hook; plant-scope enforcement arrives in S2 | Pragathi, Khushi |
 
 ---
 
@@ -45,12 +69,32 @@ Programmatic comparison between `_source/backend/app/manifests/*.manifest.json` 
 Programmatically extracted from `_source/backend/app/manifests/nis_50_32_160.manifest.json`:
 - Machine metadata in manifest: `model_key`: `"nis_50_32_160"`, `name`: `"NIS(F)50-32-160 (0.55)"`, `code`: `"NIS-50-32-160"`, `category`: `"End-Suction Centrifugal Pump"`, `source_type`: `"CAD_STEP"`, `model_url`: `"/models/nis-f-50-32-160.glb"`.
 
-| `component_id` | `label` | `parent_component_id` | `explode_vector` |
-|---|---|---|---|
-| `baseFrame` | `Mounting Base Frame` | `null` | `[0, -0.13, 0]` |
-| `adapterBracket` | `Lantern Adapter Bracket` | `null` | `[0.02, 0.05, 0]` |
-| `pumpVolute` | `Pump Volute Casing` | `null` | `[0.18, 0.03, 0]` |
-| `electricMotor` | `Electric Motor` | `null` | `[-0.18, 0.03, 0]` |
+### Existing parts in `nis_50_32_160.manifest.json`
+
+| `component_id` | `label` | `parent_component_id` | `explode_vector` | `function` / `material` / `notes` |
+|---|---|---|---|---|
+| `baseFrame` | `Mounting Base Frame` | `null` | `[0, -0.13, 0]` | `null` (PROPOSED nullable columns) |
+| `adapterBracket` | `Lantern Adapter Bracket` | `null` | `[0.02, 0.05, 0]` | `null` (PROPOSED nullable columns) |
+| `pumpVolute` | `Pump Volute Casing` | `null` | `[0.18, 0.03, 0]` | `null` (PROPOSED nullable columns) |
+| `electricMotor` | `Electric Motor` | `null` | `[-0.18, 0.03, 0]` | `null` (PROPOSED nullable columns) |
+
+### To be added in S4 (`nis_50_32_160` only; IDs NOT invented here)
+
+- **Impeller** (proposed concept; exact `component_id` defined in S4)
+- **Shaft** (proposed concept; exact `component_id` defined in S4)
+- **Bearings** (proposed concept; exact `component_id` defined in S4)
+- **Coupling** (proposed concept; exact `component_id` defined in S4)
+- **Seal** (proposed concept; exact `component_id` defined in S4)
+
+### Illustrative component nesting proposal (**ILLUSTRATIVE** — final decision in S4 against the real geometry)
+
+| Proposed concept | Illustrative `parent_component_id` | Rationale |
+|---|---|---|
+| Impeller | `pumpVolute` | Rotating hydraulic element housed inside volute casing |
+| Seal | `pumpVolute` | Shaft seal mounted at the volute backplate/stuffing box |
+| Shaft | `adapterBracket` | Drive shaft spanning the lantern adapter bracket |
+| Bearings | `adapterBracket` | Support bearings seated in the bracket/bearing housing |
+| Coupling | `adapterBracket` | Motor-to-pump shaft coupling inside the lantern bracket |
 
 *(See Appendix A for `chlf_12_20.manifest.json` and `fanel_mikser.manifest.json` component tables.)*
 
@@ -64,14 +108,9 @@ Programmatically extracted from `_source/backend/app/manifests/nis_50_32_160.man
 - `nis_50_32_160.manifest.json` contains **neither** `impeller` **nor** `bearing` (only `baseFrame`, `adapterBracket`, `pumpVolute`, `electricMotor`).
 - `chlf_12_20.manifest.json` also contains **neither** `impeller` **nor** `bearing` (only `mountingBase`, `pumpCasing`, `portPlugs`, `electricMotor`).
 
-**Missing components for `ASSET-03` / Phase 1 (owned by S4 3D work; IDs NOT invented here):**
-- Impeller mesh/group node and manifest entry (missing)
-- Shaft mesh/group node and manifest entry (missing)
-- Bearings mesh/group node(s) and manifest entry (missing)
-- Coupling mesh/group node and manifest entry (missing; `adapterBracket` is the lantern adapter bracket, not a coupling)
-- Mechanical seal mesh/group node and manifest entry (missing)
-
-Adding the 3D mesh/group nodes and updating the pump manifest is **for the 3D owner (S4, Shaman)**. Once S4 creates/names the nodes in the 3D model, those exact `component_id` strings will be added to `backend/app/manifests/` and seeded into `type_parts`.
+**Scope decision for S4:**
+- S4 adds the five missing parts (`impeller`, `shaft`, `bearings`, `coupling`, `seal`) to **`nis_50_32_160` only**; `chlf_12_20` may be expanded later if time allows.
+- Adding the 3D mesh/group nodes and updating `nis_50_32_160.manifest.json` is owned by the **3D owner (S4, Shaman)**. Exact `component_id` strings are not invented in this contract until S4 creates the real 3D mesh/group names.
 
 ---
 
@@ -92,24 +131,25 @@ Adding the 3D mesh/group nodes and updating the pump manifest is **for the 3D ow
   - `seed_database()` seeds `MAIN` plant and all 3 `AssetType`s + `TypePart`s + `TypeMetric`s.
   - `seed_demo_data()` seeds `PLANT-B`, 3 demo users, 3 demo assets (`MACHINE2034`, `PUMP-1`, `NIS-01`), and rules.
 - **Differences from the S3 contract below:**
-  - `GET /api/v1/assets` and `GET /api/v1/assets/{id}` currently enforce `require_admin` instead of all authenticated roles with plant scope (`PROPOSED`).
-  - `GET /api/v1/assets` currently uses `asset_type_id` (`int`), whereas the S3 contract uses `asset_type` (`PROPOSED`).
+  - `GET /api/v1/assets` and `GET /api/v1/assets/{id}` currently enforce `require_admin` instead of all authenticated roles through the single plant-scope dependency (`PROPOSED`).
+  - `GET /api/v1/assets` currently filters by `asset_type_id` (`int`); S3 keeps `asset_type_id` and adds `model_key` (`str`, `PROPOSED`).
   - `GET /api/v1/assets/{id}/components` and `GET /api/v1/assets/{id}/components/{component_id}` do **not exist** yet (`PROPOSED`).
-  - `is_demo`, `geometry_is_illustrative`, `manufacturer`, `model`, `rated_specs`, `location`, and component `function`, `material`, `notes` do **not exist** yet (`PROPOSED`).
+  - `is_demo`, `geometry_is_illustrative`, `manufacturer`, `model`, `rated_specs`, `location`, and `TypePart` `function`, `material`, `notes` do **not exist** yet (`PROPOSED`).
 
 ---
 
 ## 7. Endpoints
 
-All endpoints below are under `/api/v1`, require authentication, and are **PROPOSED** (new routes or schema/auth updates to existing routes).
+All endpoints below are under `/api/v1`, require authentication for **all roles** via the single plant-scope dependency (plant-scope enforcement arrives in **S2**), and are **PROPOSED** (new routes or schema/auth updates to existing routes).
 
 ### 7.1 `GET /api/v1/assets` (PROPOSED updates to existing route)
 
-- **Purpose:** List and search assets visible to the authenticated user (scoped by `org_id` and plant scope hook).
+- **Purpose:** List and search assets visible to the authenticated user (scoped by `org_id` and plant-scope dependency).
 - **Query params:**
   - `q` (`string`, optional): case-insensitive substring match on `name`, `tag`, `serial_no` [`app/routers/assets.py`]
   - `plant_id` (`int`, optional): filter by plant ID [`app/routers/assets.py`]
-  - `asset_type` (`string`, optional, PROPOSED): filter by `AssetType.code` or `AssetType.model_key` (existing code uses `asset_type_id: int`)
+  - `asset_type_id` (`int`, optional): filter by `Asset.asset_type_id` (existing [`app/routers/assets.py`])
+  - `model_key` (`string`, optional, PROPOSED): filter by `AssetType.model_key` (e.g., `nis_50_32_160`)
   - `status` (`string`, optional): `"active"` | `"inactive"` [`app/routers/assets.py`]
   - `page` (`int`, default `1`, `>= 1`) [`app/routers/assets.py`]
   - `page_size` (`int`, default `20`, `1..100`) [`app/routers/assets.py`]
@@ -134,10 +174,10 @@ All endpoints below are under `/api/v1`, require authentication, and are **PROPO
 | `items[].status` | `str` | Yes | `"active"` \| `"inactive"` [`app/schemas.py`] |
 | `items[].is_demo` | `bool` | Yes (PROPOSED) | `true` for seeded demo assets |
 | `items[].geometry_is_illustrative` | `bool` | Yes (PROPOSED) | `true` for illustrative POC 3D geometry |
-| `items[].manufacturer` | `str \| null` | Yes (PROPOSED) | Equipment manufacturer |
-| `items[].model` | `str \| null` | Yes (PROPOSED) | Equipment model designation |
-| `items[].location` | `str \| null` | Yes (PROPOSED) | Sub-location within plant |
-| `items[].notes` | `str \| null` | Yes | Free-text asset notes [`app/schemas.py`] |
+| `items[].manufacturer` | `str \| null` | Yes (PROPOSED) | Stays `null` on seeded demo assets |
+| `items[].model` | `str \| null` | Yes (PROPOSED) | Manifest `name` |
+| `items[].location` | `str \| null` | Yes (PROPOSED) | Plant or asset location (`null` if unset) |
+| `items[].notes` | `str \| null` | Yes | Generic demo description when `is_demo` is `true` [`app/schemas.py`] |
 | `items[].rules_count` | `int` | Yes | Count of rules on asset [`app/schemas.py`] |
 | `items[].created_at` | `datetime` | Yes | ISO 8601 UTC [`app/schemas.py`] |
 | `total` | `int` | Yes | Total matching rows [`app/routers/assets.py`] |
@@ -194,8 +234,8 @@ All endpoints below are under `/api/v1`, require authentication, and are **PROPO
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | *(All `AssetOut` fields)* | — | Yes | Same summary fields as Section 7.1 [`app/schemas.py`] |
-| `rated_specs` | `dict \| null` | Yes (PROPOSED) | Key-value rated specifications (e.g., power, RPM) |
-| `parts` | `list[TypePartOut]` | Yes | Flat component list [`app/schemas.py`] |
+| `rated_specs` | `dict \| null` | Yes (PROPOSED) | Only facts present in code/manifest descriptions (`{"motor_power_kw": 0.55}` on `nis_50_32_160`, else `null`) |
+| `parts` | `list[TypePartOut]` | Yes | Flat component list (includes `function`, `material`, `notes`) [`app/schemas.py`] |
 | `metrics` | `list[TypeMetricOut]` | Yes | Metric catalog with min/max/unit [`app/schemas.py`] |
 | `documents` | `list[DocumentOut]` | Yes | Asset-type scoped documents [`app/schemas.py`] |
 | `machine_documents` | `list[DocumentOut]` | Yes | Asset-instance documents [`app/schemas.py`] |
@@ -225,7 +265,9 @@ All endpoints below are under `/api/v1`, require authentication, and are **PROPO
   "manufacturer": null,
   "model": "NIS(F)50-32-160 (0.55)",
   "location": "Primary facility",
-  "rated_specs": null,
+  "rated_specs": {
+    "motor_power_kw": 0.55
+  },
   "notes": "Synthetic demo asset: NIS(F)50-32-160 (0.55) end-suction transfer pump.",
   "rules_count": 2,
   "created_at": "2026-12-13T12:00:00Z",
@@ -236,7 +278,10 @@ All endpoints below are under `/api/v1`, require authentication, and are **PROPO
       "component_id": "baseFrame",
       "label": "Mounting Base Frame",
       "parent_component_id": null,
-      "explode_vector": [0.0, -0.13, 0.0]
+      "explode_vector": [0.0, -0.13, 0.0],
+      "function": null,
+      "material": null,
+      "notes": null
     }
   ],
   "metrics": [
@@ -265,7 +310,7 @@ All endpoints below are under `/api/v1`, require authentication, and are **PROPO
 
 ### 7.3 `GET /api/v1/assets/{id}/components` (PROPOSED)
 
-- **Purpose:** Return both the flat list and nested parent/child tree of components for an asset, with component metadata.
+- **Purpose:** Return both the flat list and nested parent/child tree of components for an asset, with nullable component metadata.
 - **Path param:** `id` (`int`, required).
 
 | Field | Type | Required | Notes |
@@ -281,9 +326,9 @@ All endpoints below are under `/api/v1`, require authentication, and are **PROPO
 | `*.label` | `str` | Yes | Human-readable label |
 | `*.parent_component_id` | `str \| null` | Yes | Parent `component_id` or `null` |
 | `*.explode_vector` | `list[float]` | Yes | `[x, y, z]` 3D explode offset |
-| `*.function` | `str \| null` | Yes | Component function metadata |
-| `*.material` | `str \| null` | Yes | Component material metadata |
-| `*.notes` | `str \| null` | Yes | Component notes metadata |
+| `*.function` | `str \| null` | Yes | Nullable `TypePart.function` (PROPOSED) |
+| `*.material` | `str \| null` | Yes | Nullable `TypePart.material` (PROPOSED) |
+| `*.notes` | `str \| null` | Yes | Nullable `TypePart.notes` (PROPOSED) |
 | `tree[].children` | `list[ComponentTreeNode]` | Yes | Recursive child nodes (`[]` if leaf) |
 
 **JSON example (DEMO):**
@@ -392,7 +437,7 @@ All endpoints below are under `/api/v1`, require authentication, and are **PROPO
 
 ### 7.4 `GET /api/v1/assets/{id}/components/{component_id}` (PROPOSED)
 
-- **Purpose:** Return single component details, metadata, and linked rules/documents count for Asset Explorer selection and Copilot/trace context.
+- **Purpose:** Return single component details, metadata, and linked rules/documents for Asset Explorer selection and Copilot/trace context.
 - **Path params:** `id` (`int`, required), `component_id` (`str`, required).
 
 | Field | Type | Required | Notes |
@@ -408,9 +453,9 @@ All endpoints below are under `/api/v1`, require authentication, and are **PROPO
 | `label` | `str` | Yes | Display label |
 | `parent_component_id` | `str \| null` | Yes | Parent `component_id` or `null` |
 | `explode_vector` | `list[float]` | Yes | `[x, y, z]` 3D explode offset |
-| `function` | `str \| null` | Yes | Component function metadata |
-| `material` | `str \| null` | Yes | Component material metadata |
-| `notes` | `str \| null` | Yes | Component notes metadata |
+| `function` | `str \| null` | Yes | Nullable `TypePart.function` (PROPOSED) |
+| `material` | `str \| null` | Yes | Nullable `TypePart.material` (PROPOSED) |
+| `notes` | `str \| null` | Yes | Nullable `TypePart.notes` (PROPOSED) |
 | `rules` | `list[RuleOut]` | Yes | Rules on this asset linked to this `type_part_id` |
 | `documents` | `list[DocumentOut]` | Yes | Documents linked to this `type_part_id` |
 
@@ -448,22 +493,25 @@ All endpoints below are under `/api/v1`, require authentication, and are **PROPO
 - **Required flags (PROPOSED):**
   - `is_demo: true` on all seeded demo assets (`NIS-01`, `PUMP-1`, `MACHINE2034`).
   - `geometry_is_illustrative: true` on all seeded demo assets (supports `UI_CONTRACTS.md` label `"Illustrative demo geometry — not engineering CAD"`).
+- **Generic demo descriptions:** Demo asset `notes` / descriptions must remain generic synthetic descriptions and carry `is_demo: true`; no vendor claims may be invented.
 - **Asset metadata fields:**
-  - `manufacturer` (PROPOSED): `UNKNOWN` (not present in `_source/backend/app/models.py`, `seed.py`, or manifests).
+  - `manufacturer` (PROPOSED): stays `null` (not in code or manifests; do not invent vendor names).
   - `model` (PROPOSED): manifest `name` (`"NIS(F)50-32-160 (0.55)"`, `"CHLF(T)12-20"`, `"Fanel Mikser"`) [`app/manifests/*.manifest.json`].
-  - `rated_specs` (PROPOSED): `UNKNOWN` (only `"0.55 kW motor"` appears in `nis_50_32_160.manifest.json` description, and `default_metrics` lists sensor ranges; full rated specs such as head/RPM/voltage are not in code).
-  - `location` (PROPOSED): `Plant.location` exists (`"Primary facility"` for `MAIN`, `"South Packaging Wing"` for `PLANT-B` [`app/seed.py`]); asset-level sub-location is `UNKNOWN` (not in `Asset` model).
-  - `installed_on` (exists): `Asset.installed_on` (`date | None`, currently `None` in `seed_demo_data` [`app/models.py`, `app/seed.py`]).
-- **Component metadata fields (PROPOSED):**
-  - `function`: `UNKNOWN` (not in `TypePart` or manifests).
-  - `material`: `UNKNOWN` (not in `TypePart` or manifests; only `"stainless-steel"` appears at machine level in `chlf_12_20` and `fanel_mikser` descriptions).
-  - `notes`: `UNKNOWN` (not in `TypePart` or manifests; only `Asset.notes` exists).
+  - `rated_specs` (PROPOSED): derived **only** from facts present in code or manifest descriptions:
+    - `nis_50_32_160`: `{"motor_power_kw": 0.55}` (from `"0.55 kW motor"` in `nis_50_32_160.manifest.json` `description` and `(0.55)` in `name`).
+    - `chlf_12_20` and `fanel_mikser`: `null` (no numeric rated specs in manifests or code).
+  - `location` (PROPOSED): `Plant.location` (`"Primary facility"` for `MAIN`, `"South Packaging Wing"` for `PLANT-B` [`app/seed.py`]); asset-level sub-location is `null` unless set.
+  - `installed_on` (exists): `Asset.installed_on` (`date | None`, currently `null` in `seed_demo_data` [`app/models.py`, `app/seed.py`]).
+- **Component metadata fields on `TypePart` (`type_parts`, PROPOSED nullable columns):**
+  - `function`: `str | null` (defaults to `null`; populated only from explicit manifest/seed facts, never invented).
+  - `material`: `str | null` (defaults to `null`).
+  - `notes`: `str | null` (defaults to `null`).
 
 ---
 
 ## 9. Plant scope hook
 
-In S3, asset and component endpoints call a **single dependency / helper hook** (wrapping `enforce_plant_scope(current_user, asset.plant_id)` from `app/security.py`, PROPOSED: `require_plant_scoped_asset` / `get_effective_plant_id`) so org isolation applies now and full 4-role (`Admin`, `Plant Admin`, `Technician`, `Approver`) plant-scope enforcement activates seamlessly in **S2** [`PR-PLAN.md` S2].
+All S3 asset and component endpoints require authentication for **all roles** (`Admin`, `Plant Admin`, `Technician`, `Approver`) and route through a **single plant-scope dependency** (wrapping `enforce_plant_scope(current_user, asset.plant_id)` from `app/security.py`, PROPOSED: `require_plant_scoped_asset` / `get_effective_plant_id`). Enforcement of plant scope across roles arrives in **S2** [`PR-PLAN.md` S2].
 
 ---
 
@@ -474,10 +522,10 @@ When `python -m app.seed --demo` runs [`app/seed.py`]:
    - `MAIN` ("Main plant", `"Primary facility"`)
    - `PLANT-B` ("Plant B — Bottling", `"South Packaging Wing"`)
 2. **Primary demo pump (DEMO):**
-   - Tag `NIS-01` ("Transfer Pump NIS-01", `nis_50_32_160`, serial `NIS-2025-055`) in `MAIN` plant, with all manifest `TypePart` components (`baseFrame`, `adapterBracket`, `pumpVolute`, `electricMotor`, plus S4 additions once added to manifest).
+   - Tag `NIS-01` ("Transfer Pump NIS-01", `nis_50_32_160`, serial `NIS-2025-055`, `is_demo: true`, `geometry_is_illustrative: true`) in `MAIN` plant, with all manifest `TypePart` components (`baseFrame`, `adapterBracket`, `pumpVolute`, `electricMotor`, plus S4 additions once added to `nis_50_32_160.manifest.json`).
 3. **Secondary demo assets (DEMO):**
-   - Tag `PUMP-1` ("Booster Pump 1", `chlf_12_20`, serial `CHLF-2024-101`) in `MAIN` plant.
-   - Tag `MACHINE2034` ("Mixer Line 2", `fanel_mikser`, serial `FM-2024-034`) in `MAIN` plant.
+   - Tag `PUMP-1` ("Booster Pump 1", `chlf_12_20`, serial `CHLF-2024-101`, `is_demo: true`, `geometry_is_illustrative: true`) in `MAIN` plant.
+   - Tag `MACHINE2034` ("Mixer Line 2", `fanel_mikser`, serial `FM-2024-034`, `is_demo: true`, `geometry_is_illustrative: true`) in `MAIN` plant.
 4. **Idempotence:** Seeding checks `(org_id, code)` for plants, `(org_id, model_key)` for asset types, `(asset_type_id, component_id)` for parts, and `(org_id, tag)` for assets, so running seed twice creates **no duplicates** [`app/seed.py`].
 
 ---
@@ -492,20 +540,20 @@ When `python -m app.seed --demo` runs [`app/seed.py`]:
 ## 12. Consumer notes
 
 - **For Khushi (K3, K6, K7):** Use `asset.id`, `asset.asset_type_id`, and `TypePart.component_id` (not display `label`) when scoping retrieval chunks, Copilot context, and agent trace `Asset Context` payloads. Expect `404` for unknown `asset_id` or `component_id`, and preserve `is_demo` / `geometry_is_illustrative` awareness when surfacing asset summaries.
-- **For Pragathi (P2, S5):** `GET /api/v1/assets` uses standard `{items, total, page, page_size}` pagination. Always display `"Illustrative demo geometry — not engineering CAD"` when `geometry_is_illustrative` is `true` and `"Demo data — not live plant telemetry"` when `is_demo` is `true` [`UI_CONTRACTS.md`]. Use `GET /api/v1/assets/{id}/components` `tree` for the hierarchy sidebar and `items` for flat lookup.
-- **For S4 3D work (Shaman):** Every selectable mesh/group in the Three.js / GLB scene must have its `.name` equal to a `component_id` in `backend/app/manifests/<model_key>.manifest.json`. Resolve the missing `impeller`, `shaft`, `bearings`, `coupling`, and `seal` nodes on the demo pump before S4 acceptance, and keep `explode_vector` values synchronized with the manifest.
+- **For Pragathi (P2, S5):** `GET /api/v1/assets` uses standard `{items, total, page, page_size}` pagination and supports `asset_type_id` and `model_key` filters. Always display `"Illustrative demo geometry — not engineering CAD"` when `geometry_is_illustrative` is `true` and `"Demo data — not live plant telemetry"` when `is_demo` is `true` [`UI_CONTRACTS.md`]. Use `GET /api/v1/assets/{id}/components` `tree` for the hierarchy sidebar and `items` for flat lookup.
+- **For S4 3D work (Shaman):** Every selectable mesh/group in the Three.js / GLB scene must have its `.name` equal to a `component_id` in `backend/app/manifests/<model_key>.manifest.json`. Add `impeller`, `shaft`, `bearings`, `coupling`, and `seal` to `nis_50_32_160.manifest.json` and its 3D model before S4 acceptance, finalize the illustrative parent-child nesting against real geometry, and keep `explode_vector` values synchronized with the manifest.
 
 ---
 
 ## 13. Done criteria for S3
 
 - [ ] Stable asset/component contract approved and `/api/v1/assets*` endpoints implemented [`PR-PLAN.md` S3]
-- [ ] Seeded demo pump (`NIS-01` / `nis_50_32_160`) and secondary demo assets (`PUMP-1`, `MACHINE2034`) available [`PR-PLAN.md` S3]
-- [ ] Pytest covers `GET /api/v1/assets` list, search (`q`), filters (`plant_id`, `asset_type`, `status`), and pagination
-- [ ] Pytest covers `GET /api/v1/assets/{id}` detail with `is_demo: true` and `geometry_is_illustrative: true`
-- [ ] Pytest covers `GET /api/v1/assets/{id}/components` returning both flat `items` and nested `tree`
+- [ ] Seeded demo pump (`NIS-01` / `nis_50_32_160`) and secondary demo assets (`PUMP-1`, `MACHINE2034`) available with `is_demo: true` and `geometry_is_illustrative: true` [`PR-PLAN.md` S3]
+- [ ] Pytest covers `GET /api/v1/assets` list, search (`q`), filters (`plant_id`, `asset_type_id`, `model_key`, `status`), and pagination
+- [ ] Pytest covers `GET /api/v1/assets/{id}` detail with `is_demo: true`, `geometry_is_illustrative: true`, `manufacturer: null`, and `rated_specs`
+- [ ] Pytest covers `GET /api/v1/assets/{id}/components` returning both flat `items` (including nullable `function`, `material`, `notes`) and nested `tree`
 - [ ] Pytest covers `GET /api/v1/assets/{id}/components/{component_id}` and unknown `component_id` returning `404`
-- [ ] Pytest covers unauthenticated requests returning `401` on all four endpoints
+- [ ] Pytest covers unauthenticated requests returning `401` on all four endpoints (and authenticated access for all roles via the plant-scope hook)
 - [ ] Pytest verifies seed idempotence (running seed twice creates no duplicates)
 - [ ] Pytest asserts every seeded `TypePart.component_id` equals its manifest `parts[].component_id`
 
@@ -515,17 +563,15 @@ When `python -m app.seed --demo` runs [`app/seed.py`]:
 
 - Both pump manifests (`nis_50_32_160`, `chlf_12_20`) currently contain only 4 coarse outer assemblies and lack `impeller`, `shaft`, `bearings`, `coupling`, and `seal` parts (`ASSET-03` gap).
 - `fanel_mikser` has `model_url: null` and `source_type: "IMG2THREEJS"`, whereas `chlf_12_20` and `nis_50_32_160` reference `/models/*.glb` with `source_type: "CAD_STEP"` [`app/manifests/*.manifest.json`].
-- Metadata fields (`manufacturer`, `rated_specs`, `function`, `material`, component `notes`) are not yet modeled in `_source/backend/app/models.py` and do not exist in the current manifests.
+- `manufacturer`, `rated_specs`, `location`, `function`, `material`, and `notes` are not yet modeled in `_source/backend/app/models.py` and do not exist in the current manifests.
 - All seeded assets, serial numbers, and geometry are **DEMO** / illustrative POC content, not real plant inventory or engineering CAD [`REQUIREMENTS.md`, `UI_CONTRACTS.md`].
 
 ---
 
 ## 15. Open questions and items I could not verify
 
-1. **UNKNOWN (Metadata values for seeded assets/components):** What exact `manufacturer`, `rated_specs`, asset `location`, and per-component `function`, `material`, and `notes` values should be seeded for `NIS-01`, `PUMP-1`, and `MACHINE2034`?
-2. **UNKNOWN (Primary pump for S4 `impeller`/`bearing` work):** Should S4 add `impeller`, `shaft`, `bearings`, `coupling`, and `seal` to `nis_50_32_160.manifest.json`, `chlf_12_20.manifest.json`, or both?
-3. **UNKNOWN (`asset_type` query parameter type):** Should `GET /api/v1/assets?asset_type=` match `AssetType.model_key`, `AssetType.code`, or `AssetType.id` (existing `_source` uses `asset_type_id: int`)?
-4. **UNKNOWN (Component tree nesting):** Once S4 adds `impeller`/`shaft`/`bearings`/`coupling`/`seal`, will they have `parent_component_id` pointing to `pumpVolute` / `adapterBracket`, or stay flat with `parent_component_id: null`?
+1. **Component nesting (Owner: S4 geometry):** Confirm during S4 3D work whether `impeller` and `seal` nest under `pumpVolute`, and `shaft`, `bearings`, and `coupling` nest under `adapterBracket` in `nis_50_32_160.manifest.json`, based on the actual GLB hierarchy.
+2. **Other manifests detailed parts (Owner: team):** Decide after S4 (`nis_50_32_160`) whether `chlf_12_20` (and/or `fanel_mikser`) should also receive detailed internal component nodes if schedule allows.
 
 ---
 
@@ -552,6 +598,15 @@ Programmatically extracted from `_source/backend/app/manifests/`:
 | `rightPumpUnit` | `Right Pump Unit` | `null` | `[0.45, 0, 0]` |
 | `sanitaryPiping` | `Sanitary Piping` | `null` | `[0, 0.12, 0.35]` |
 | `controlSwitchBox` | `Control Switch Box` | `null` | `[0.3, 0.25, 0.35]` |
+
+---
+
+## Sign-off
+
+| Reviewer | What they confirm | Status | Date |
+|---|---|---|---|
+| Khushi | Asset/component IDs, `asset_type_id` + `model_key` filters, and `is_demo` / `404` semantics meet K3/K6/K7 needs | | |
+| Pragathi | Pagination, `is_demo` / `geometry_is_illustrative` flags, tree + flat component payloads, and `null` metadata rules meet P2/S5 needs | | |
 
 ---
 
