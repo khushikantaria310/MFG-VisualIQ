@@ -1,15 +1,23 @@
 # S1 Foundation Contract
 
-**Status:** PROPOSED FOR REVIEW | **Owner:** Shaman | **Reviewers:** Pragathi, Khushi | **Date:** 2026-12-13 | **Version:** 0.2
+**Status:** PROPOSED FOR REVIEW | **Owner:** Shaman | **Reviewers:** Pragathi, Khushi | **Date:** 2026-12-13 | **Version:** 0.2.1
 
 ---
+
+## Changelog (v0.2 -> v0.2.1)
+
+- Bumped version to `0.2.1` (`Status: PROPOSED FOR REVIEW | Date: 2026-12-13`).
+- Replaced the single v0.2 work-order close hook in `backend/app/work_orders/hooks.py` with the three exact original `app.rag_hook` functions (`auto_embed_closed_work_order`, `summarize_part_history`, `summarize_repair_compliance`), documenting signatures, original return types, S1 not-configured stub behavior, and response fields fed [`app/rag_hook.py`, `app/routers/workspaces.py`].
+- Kept `GET /api/v1/ai/status` (`require_admin`, `workspaces.py:174`) in S1 as a fixed not-configured stub matching `get_ai_status_summary()` keys [`app/ai_status.py:46-70`]; real provider logic stays with Khushi (K5) and Pragathi's Integrations page (P6) builds against this route.
+- Added per-test analysis for every test calling `/api/v1/ai/status` or the three work-order hook sites, confirming the **14 of 17 stay in S1, 3 deferred to Khushi** split.
+- Updated **Decisions** and **Sign-off** tables for the three work-order hooks and `/api/v1/ai/status` stub, and added `_source/backend/app/ai_status.py` to the Evidence log.
 
 ## Changelog (v0.1 -> v0.2)
 
 - Updated status to `PROPOSED FOR REVIEW` and version to `0.2`.
 - Added **Decisions** table near the top and **Sign-off** table at the end.
 - Kept `app/quotas.py` and `app/routers/documents.py` in S1 (`move` instead of `skip`) because existing routers and tests depend on them; removed them from the SKIP list.
-- Kept `app/rag_hook.py` out of S1 (`skip`) and replaced its call sites in `workspaces.py` and `documents.py` with documented no-op extension hooks (`on_work_order_closed` and `on_document_uploaded`) for Khushi to implement in K-tasks.
+- Kept `app/rag_hook.py` out of S1 (`skip`) and replaced its call sites in `workspaces.py` and `documents.py` with documented no-op extension hooks in `backend/app/work_orders/hooks.py` and `on_document_uploaded` for Khushi to implement in K-tasks.
 - Updated test baseline to **14 of 17 tests stay in S1, 3 deferred to Khushi** (`test_phase_e_ai_and_rag.py` [2] + `test_ollama_startup_check_falls_back_to_mock` in `test_phase_a_rbac_and_schema.py` [1]), with a per-file breakdown table.
 - Locked S1 work-order routes to existing `/api/v1/approver/...` and `/api/v1/technician/...` endpoints; deferred thin `/api/v1/work-orders` aliases (`API_CONTRACTS.md`) to S6.
 - Removed `pillow` and `numpy` from S1 `requirements.txt`; kept all other core packages.
@@ -26,7 +34,8 @@
 | Decision | Choice | Needs sign-off from |
 |---|---|---|
 | `quotas.py` & `documents.py` | Keep both in S1 (`move`); `documents.py` uses no-op ingestion hook | Khushi (hook), Pragathi |
-| `rag_hook.py` replacement | Skip `rag_hook.py`; replace call sites with `on_work_order_closed` no-op hook in `backend/app/work_orders/hooks.py` | Khushi |
+| Work-order hooks (`rag_hook.py`) | Skip `rag_hook.py`; define `backend/app/work_orders/hooks.py` with the 3 original names/signatures (`auto_embed_closed_work_order`, `summarize_part_history`, `summarize_repair_compliance`) as not-configured S1 stubs | Khushi |
+| `GET /api/v1/ai/status` stub | Keep route (`require_admin`) in S1 returning a fixed not-configured stub matching `get_ai_status_summary()` keys; real implementation in K5 | Khushi, Pragathi (P6 consumes route) |
 | Document ingestion hook | Replace `rag_service.ingest_document*` in `documents.py` with `on_document_uploaded` no-op hook | Khushi |
 | Test baseline | 14 of 17 tests stay in S1; 3 AI/Ollama tests move to Khushi | Khushi |
 | Work-order routes | Keep `/api/v1/approver/...` and `/api/v1/technician/...` in S1; add `/api/v1/work-orders` aliases in S6 | Pragathi (P4 builds on existing routes first) |
@@ -73,7 +82,7 @@ Target directory tree under `backend/` (PROPOSED split from `_source/backend/` t
 | `backend/app/quotas.py` | Organization plan usage & quota checks | Shaman | Preserved in S1 [`app/quotas.py`] |
 | `backend/app/schemas.py` | Shared Pydantic v2 request/response schemas (or `app/schemas/` PROPOSED) | Shaman | Typed API schemas [`app/schemas.py`] |
 | `backend/app/models/` | Split SQLAlchemy ORM models package (PROPOSED; currently `app/models.py`) | Shaman | Final owner; Khushi proposes knowledge fields [`PR-PLAN.md`] |
-| `backend/app/work_orders/` | Work-order workflow service, `hooks.py` (`on_work_order_closed`) | Shaman | Pragathi consumes API; Khushi implements `hooks.py` in K-tasks [`PR-PLAN.md`] |
+| `backend/app/work_orders/` | Work-order workflow service, `hooks.py` (`auto_embed_closed_work_order`, `summarize_part_history`, `summarize_repair_compliance`) | Shaman | Pragathi consumes API; Khushi implements `hooks.py` in K-tasks [`PR-PLAN.md`] |
 | `backend/app/routers/` | Versioned `/api/v1` routers (`auth`, `users`, `plans`, `plants`, `asset_types`, `assets`, `rules`, `dashboard`, `telemetry`, `documents`, `work_orders`) | Shaman | Platform/asset/WO routes; Khushi owns ingestion hook & adds copilot/trace routes later [`PR-PLAN.md`] |
 | `backend/app/knowledge/` | Knowledge ingestion, chunking, retrieval (added in K1–K3; optional `hooks.py` for `on_document_uploaded`) | Khushi | Shaman reviews auth/scope integration [`PR-PLAN.md`] |
 | `backend/app/agents/`, `backend/app/providers/` | Bounded agent orchestrator & AI providers (not in S1) | Khushi | Added in K3–K7 [`PR-PLAN.md`] |
@@ -122,7 +131,7 @@ Target directory tree under `backend/` (PROPOSED split from `_source/backend/` t
 | `app/routers/dashboard.py` | `app/routers/dashboard.py` | `move` | Dashboard, audit log, command center [`app/routers/dashboard.py`] |
 | `app/routers/telemetry.py` | `app/routers/telemetry.py` | `move` | Telemetry, alerts, WS live [`app/routers/telemetry.py`] |
 | `app/routers/documents.py` | `app/routers/documents.py` | `move` | **Kept in S1**; replace `rag_service.ingest_document*` calls with `on_document_uploaded` no-op hook (Section 3.3) [`app/routers/documents.py`] |
-| `app/routers/workspaces.py` | `app/work_orders/` + `app/routers/work_orders.py` | `split` | PROPOSED: keep `/approver/*` & `/technician/*` routes; replace `rag_hook.py` with `hooks.py` (Section 3.3); remove `/api/v1/ai/status` [`app/routers/workspaces.py`] |
+| `app/routers/workspaces.py` | `app/work_orders/` + `app/routers/work_orders.py` | `split` | PROPOSED: keep `/approver/*`, `/technician/*`, and `GET /api/v1/ai/status` (`require_admin` stub); replace `rag_hook.py` import with `app/work_orders/hooks.py` (Section 3.3) [`app/routers/workspaces.py`] |
 | `app/routers/ai.py` | — | `skip` | **SKIP list** (Khushi K5) |
 | `alembic.ini`, `alembic/*` | `alembic.ini`, `alembic/*` | `move` | Revisions `0001_initial`, `0002_plant_asset_documents`, `0003_full_platform_schema` |
 | `pytest.ini`, `ruff.toml` | `pytest.ini`, `ruff.toml` | `move` | Test and lint config |
@@ -168,29 +177,52 @@ Every class currently in `_source/backend/app/models.py` maps to a target module
 
 ### 3.3 Extension hooks for Khushi (PROPOSED — needs sign-off: Khushi)
 
-`_source/backend/app/rag_hook.py` is **not** moved to S1. Verified call sites in `_source/backend/`:
-- `app/routers/workspaces.py` calls `summarize_part_history(db, w)`, `summarize_repair_compliance(db, w)`, and `auto_embed_closed_work_order(db, wo)` [`app/routers/workspaces.py`, `app/rag_hook.py`]. (`assets.py` and `documents.py` have no `rag_hook` calls.)
-- `app/routers/documents.py` calls `ingest_document` / `ingest_document_sync` from `app/rag_service.py` inside `_schedule_or_run_ingest` [`app/routers/documents.py`].
+`_source/backend/app/rag_hook.py` is **not** moved to S1. Verified call sites across `_source/backend/`:
+- `app/routers/workspaces.py` imports and calls three functions from `app.rag_hook`: `auto_embed_closed_work_order`, `summarize_part_history`, and `summarize_repair_compliance` [`app/routers/workspaces.py:28-32`]. (`assets.py` and `documents.py` have no `rag_hook` calls.)
+- `app/routers/documents.py` calls `ingest_document` / `ingest_document_sync` from `app/rag_service.py` inside `_schedule_or_run_ingest` [`app/routers/documents.py:15, 27-32, 220, 294, 368`].
 
-**S1 hook contract (PROPOSED):**
-1. **Work-order close hook** (`backend/app/work_orders/hooks.py`):
-   ```python
-   def on_work_order_closed(db: Session, work_order: WorkOrder) -> None:
-       """No-op in S1. Khushi implements RAG indexing in K-tasks."""
-       return None
-   ```
-   *(Called from `qa-close` in `work_orders` where `auto_embed_closed_work_order(db, wo)` currently runs. Existing deterministic SQL/metadata helpers `summarize_part_history` and `summarize_repair_compliance` without `rag_service` import either remain as local non-AI helpers in `backend/app/work_orders/` or return `None` until K-tasks; `test_phase_d_workflows.py` passes with either.)*
-2. **Document upload hook** (`backend/app/knowledge/hooks.py` or `backend/app/documents/hooks.py`):
-   ```python
-   def on_document_uploaded(
-       db: Session,
-       document: Document,
-       background_tasks: BackgroundTasks | None = None,
-   ) -> None:
-       """No-op in S1 (leaves document.status='pending'). Khushi implements ingestion in K2."""
-       return None
-   ```
-   *(Called from `_schedule_or_run_ingest` in `app/routers/documents.py`. `test_phase_b_admin.py` explicitly allows `"pending"`, `"processing"`, or `"ready"`.)*
+#### Work-order hooks module (`backend/app/work_orders/hooks.py`)
+
+Defines the **exact three original function names and signatures** from `_source/backend/app/rag_hook.py` so call sites in `workspaces.py` / `work_orders` only change their import path (`from app.work_orders.hooks import ...`):
+
+| Function & exact signature | Original return type | Call sites & response fields fed | S1 stub behaviour |
+|---|---|---|---|
+| `auto_embed_closed_work_order(db: Session, wo: WorkOrder) -> None` [`app/rag_hook.py:53`] | `None` (mutates `wo.ai_summary` if empty [`app/rag_hook.py:61-62`]) | `approver_qa_close_work_order` [`app/routers/workspaces.py:408`]; feeds `WorkOrder.ai_summary` -> `"ai_summary"` in `_wo_to_dict` [`app/routers/workspaces.py:101`] | No-op (`return None`); leaves `wo.ai_summary` as `None` (`null` in JSON) |
+| `summarize_part_history(db: Session, wo: WorkOrder) -> str \| None` (original: `-> str` [`app/rag_hook.py:8`]) | `str` [`app/rag_hook.py:8`] | `approver_queues` [`app/routers/workspaces.py:233`] -> `pending_approval[]."ai_breakdown_summary"`; `technician_work_order_detail` [`app/routers/workspaces.py:677`] -> `"part_history_summary"` | Returns `None` (`null` in JSON; not configured) |
+| `summarize_repair_compliance(db: Session, wo: WorkOrder) -> str \| None` (original: `-> str` [`app/rag_hook.py:34`]) | `str` [`app/rag_hook.py:34`] | `approver_queues` [`app/routers/workspaces.py:242`] -> `qa_queue[]."ai_compliance_summary"`; `approver_qa_close_work_order` [`app/routers/workspaces.py:396, 399`] & `technician_submit_qa` [`app/routers/workspaces.py:770`] -> `WorkOrder.ai_compliance_summary` -> `"ai_compliance_summary"` [`app/routers/workspaces.py:102`] | Returns `None` (`null` in JSON; not configured). *(At `workspaces.py:396`, when `body.notes` is provided, caller formats `(wo.ai_compliance_summary or summarize_repair_compliance(db, wo) or "Not configured") + " | QA note: ..."` so `None` is never stringified as `"None"`.)* |
+
+```python
+from sqlalchemy.orm import Session
+from app.models import WorkOrder
+
+
+def auto_embed_closed_work_order(db: Session, wo: WorkOrder) -> None:
+    """No-op in S1. Khushi implements closed-WO RAG indexing in K-tasks."""
+    return None
+
+
+def summarize_part_history(db: Session, wo: WorkOrder) -> str | None:
+    """Not configured in S1 (returns None). Khushi implements summary in K-tasks."""
+    return None
+
+
+def summarize_repair_compliance(db: Session, wo: WorkOrder) -> str | None:
+    """Not configured in S1 (returns None). Khushi implements compliance summary in K-tasks."""
+    return None
+```
+
+#### Document upload hook (`backend/app/knowledge/hooks.py` or `backend/app/documents/hooks.py`)
+
+```python
+def on_document_uploaded(
+    db: Session,
+    document: Document,
+    background_tasks: BackgroundTasks | None = None,
+) -> None:
+    """No-op in S1 (leaves document.status='pending'). Khushi implements ingestion in K2."""
+    return None
+```
+*(Called from `_schedule_or_run_ingest` in `app/routers/documents.py`. `test_phase_b_admin.py:34` explicitly allows `"pending"`, `"processing"`, or `"ready"`.)*
 
 ---
 
@@ -407,11 +439,46 @@ Comparison of planned roles in `PR-PLAN.md` / `REQUIREMENTS.md` (`PLAT-02`) vs e
   - `GET /api/v1/plants/{plant_id}/overview`
 - **Documents (`app/routers/documents.py`, ingestion replaced by no-op hook):**
   - `GET/POST /api/v1/asset-types/{type_id}/documents`, `GET/POST /api/v1/plants/{plant_id}/documents`, `GET/POST /api/v1/assets/{asset_id}/documents`, `GET /api/v1/documents/{doc_id}/download`, `DELETE /api/v1/documents/{doc_id}`
+- **AI Status Stub (`app/routers/workspaces.py:174-176` -> `work_orders` / `ai_status` stub):**
+  - `GET /api/v1/ai/status` (`require_admin` [`app/routers/workspaces.py:175`]): kept in S1 as a fixed not-configured stub preserving the exact keys of `get_ai_status_summary()` [`app/ai_status.py:46-70`]. Real implementation moves to Khushi (K5); Pragathi's Integrations page (P6) builds against this stable route.
+  ```json
+  {
+    "providers": [
+      {"name": "gemini", "configured": false},
+      {"name": "groq", "configured": false},
+      {"name": "cerebras", "configured": false},
+      {"name": "openrouter", "configured": false},
+      {"name": "xai", "configured": false},
+      {"name": "mistral", "configured": false},
+      {
+        "name": "ollama",
+        "configured": false,
+        "reachable": false,
+        "chat_model": null,
+        "embed_model": null,
+        "installed_models": []
+      }
+    ],
+    "provider_order": [],
+    "ollama_reachable": false,
+    "ollama_message": "Not configured in S1 foundation stub.",
+    "fallback_mode": "not_configured"
+  }
+  ```
 - **Rules, Quotas, & Core Admin (`app/routers/rules.py`, `assets.py`, `asset_types.py`, `plants.py`, `users.py`, `plans.py`, `dashboard.py`):**
   - `GET/POST /api/v1/rules`, `GET/PUT/DELETE /api/v1/rules/{rule_id}`, `PATCH /api/v1/rules/{rule_id}/enabled`, `POST /api/v1/rules/{rule_id}/duplicate`
   - `GET/POST /api/v1/assets`, `GET /api/v1/assets/check-tag`, `GET/PATCH /api/v1/assets/{asset_id}`, `POST /api/v1/assets/{asset_id}/deactivate|reactivate`
   - `GET /api/v1/asset-models`, `GET/POST /api/v1/asset-types`, `GET/PATCH /api/v1/asset-types/{type_id}`, `PATCH /api/v1/asset-types/{type_id}/parts/{part_id}`, `GET/PUT /api/v1/asset-types/{type_id}/metrics`
   - `GET/POST /api/v1/plants`, `GET/PATCH /api/v1/plants/{plant_id}`, `GET/POST /api/v1/users`, `PATCH /api/v1/users/{user_id}`, `GET/POST/PATCH /api/v1/plans`, `GET /api/v1/organization`, `POST /api/v1/organization/plan`, `GET /api/v1/dashboard`, `GET /api/v1/audit-log`, `GET /api/v1/command-center`
+
+### Tests affected by hooks and `/api/v1/ai/status`
+
+| Test (`_source/backend/tests/`) | What it calls / asserts | Disposition | S1 stub requirement |
+|---|---|---|---|
+| `test_three_roles_login_refresh_and_mutual_rbac_blocks` [`test_phase_a_rbac_and_schema.py:104-196`] | Calls `GET /api/v1/ai/status` at `:115` (Admin `200`), `:170` (Approver `403`), `:195` (Technician `403`) | **Stays in S1** | Route exists with `require_admin` and returns `200` JSON stub |
+| `test_ollama_startup_check_falls_back_to_mock` [`test_phase_a_rbac_and_schema.py:198-207`] | Directly imports `check_ollama_startup` & `get_ai_status_summary` from `app.ai_status` | **Moves to Khushi** | `app/ai_status.py` is skipped in S1 |
+| `test_phase_d_tier1_tier2_tier3_lifecycles_and_plant_rbac` [`test_phase_d_workflows.py:38-280`] | Calls `technician/work-orders/{id}` (`summarize_part_history`), `submit-qa` (`summarize_repair_compliance`), `approver/queues` (`summarize_part_history`, `summarize_repair_compliance`), `qa-close` (`summarize_repair_compliance`, `auto_embed_closed_work_order`); makes no assertions on summary text | **Stays in S1** | All 3 hook functions return `None` without raising |
+| `test_phase_e_rag_ingestion_hybrid_retrieval_abstention_and_wo_auto_embed` [`test_phase_e_ai_and_rag.py:75-257`] | Closes work order (`auto_embed_closed_work_order`) and queries `/api/v1/ai/chat` for indexed repair notes | **Moves to Khushi** | `rag_service.py` & `routers/ai.py` skipped in S1 |
 
 ### Test baseline split (`14 of 17, 3 deferred`)
 
@@ -499,8 +566,8 @@ Derived from `_source/backend/requirements.txt` (`pillow` and `numpy` removed; n
 
 | Reviewer | What they confirm | Status | Date |
 |---|---|---|---|
-| Khushi | Extension hook signatures (`on_work_order_closed`, `on_document_uploaded`), skipped AI/RAG files, and 14/3 test split | | |
-| Pragathi | Keeping `/approver/*` & `/technician/*` routes for P4 first (aliases in S6), `requirements.txt` minus `pillow`/`numpy`, health/error shapes | | |
+| Khushi | `backend/app/work_orders/hooks.py` (3 original names/signatures) & `on_document_uploaded`, `GET /api/v1/ai/status` stub shape (K5 replaces), skipped AI/RAG files, and 14/3 test split | | |
+| Pragathi | `GET /api/v1/ai/status` stub route/shape for P6 Integrations, keeping `/approver/*` & `/technician/*` routes for P4 first (aliases in S6), `requirements.txt` minus `pillow`/`numpy`, health/error shapes | | |
 
 ---
 
@@ -535,6 +602,7 @@ Files read to produce this contract:
 - `_source/backend/app/audit.py`
 - `_source/backend/app/quotas.py`
 - `_source/backend/app/rag_hook.py`
+- `_source/backend/app/ai_status.py`
 - `_source/backend/app/manifests_loader.py`
 - `_source/backend/app/scheduler.py`
 - `_source/backend/app/ws_manager.py`
