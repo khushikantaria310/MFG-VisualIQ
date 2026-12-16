@@ -1,8 +1,15 @@
 # S3 Asset & Component Contract
 
-**Status:** PROPOSED FOR REVIEW | **Owner:** Shaman | **Reviewers:** Pragathi, Khushi | **Date:** 2026-12-13 | **Version:** 0.2
+**Status:** PROPOSED FOR REVIEW | **Owner:** Shaman | **Reviewers:** Pragathi, Khushi | **Date:** 2026-12-16 | **Version:** 0.2.1
 
 ---
+
+## Changelog (v0.2 -> v0.2.1)
+
+- Bumped version to `0.2.1` and date to `2026-12-16`.
+- Replaced S3-local hook names (`require_plant_scoped_asset`, `get_effective_plant_id`) with S2's canonical `resolve_scoped_plant_id` (and `enforce_plant_scope`).
+- Noted `.glb` file verification and node inspection (`chlf-t-12-20.glb`, `nis-f-50-32-160.glb`) as resolved by `S4-viewer-3d-contract.md` (`v0.1.1`).
+- Standardized geometry label text to `"Illustrative demo geometry - not engineering CAD"` and role names to `admin`, `plant_admin`, `technician`, `approver`.
 
 ## Changelog (v0.1 -> v0.2)
 
@@ -24,7 +31,7 @@
 | Pump parts scope | S4 adds `impeller`, `shaft`, `bearings`, `coupling`, `seal` to `nis_50_32_160` only (`chlf_12_20` later if time allows); no invented IDs | Shaman (S4), Pragathi, Khushi |
 | Illustrative component nesting | `impeller` & `seal` under `pumpVolute`; `shaft`, `bearings` & `coupling` under `adapterBracket` (finalized in S4 against real geometry) | Shaman (S4), Pragathi |
 | Component & asset metadata | Add nullable `function`, `material`, `notes` to `TypePart`; `manufacturer` stays `null`; `rated_specs` from manifest facts only (`0.55` kW on `nis_50_32_160`, else `null`) | Pragathi, Khushi |
-| Endpoint access | All roles authenticated via single plant-scope dependency hook; plant-scope enforcement arrives in S2 | Pragathi, Khushi |
+| Endpoint access | All roles (`admin`, `plant_admin`, `technician`, `approver`) authenticated via S2 `resolve_scoped_plant_id`; enforcement arrives in S2 | Pragathi, Khushi |
 
 ---
 
@@ -492,7 +499,7 @@ All endpoints below are under `/api/v1`, require authentication for **all roles*
 
 - **Required flags (PROPOSED):**
   - `is_demo: true` on all seeded demo assets (`NIS-01`, `PUMP-1`, `MACHINE2034`).
-  - `geometry_is_illustrative: true` on all seeded demo assets (supports `UI_CONTRACTS.md` label `"Illustrative demo geometry — not engineering CAD"`).
+  - `geometry_is_illustrative: true` on all seeded demo assets (supports label `"Illustrative demo geometry - not engineering CAD"` [`UI_CONTRACTS.md`, `S4`]).
 - **Generic demo descriptions:** Demo asset `notes` / descriptions must remain generic synthetic descriptions and carry `is_demo: true`; no vendor claims may be invented.
 - **Asset metadata fields:**
   - `manufacturer` (PROPOSED): stays `null` (not in code or manifests; do not invent vendor names).
@@ -511,7 +518,7 @@ All endpoints below are under `/api/v1`, require authentication for **all roles*
 
 ## 9. Plant scope hook
 
-All S3 asset and component endpoints require authentication for **all roles** (`Admin`, `Plant Admin`, `Technician`, `Approver`) and route through a **single plant-scope dependency** (wrapping `enforce_plant_scope(current_user, asset.plant_id)` from `app/security.py`, PROPOSED: `require_plant_scoped_asset` / `get_effective_plant_id`). Enforcement of plant scope across roles arrives in **S2** [`PR-PLAN.md` S2].
+All S3 asset and component endpoints require authentication for **all roles** (`admin`, `plant_admin`, `technician`, `approver`) and route through S2's `resolve_scoped_plant_id` dependency (and `enforce_plant_scope(current_user, asset.plant_id)` from `app/security.py`). Full plant-scope enforcement across the four roles arrives in **S2** [`S2-roles-plant-scope-contract.md`, `PR-PLAN.md` S2].
 
 ---
 
@@ -540,8 +547,8 @@ When `python -m app.seed --demo` runs [`app/seed.py`]:
 ## 12. Consumer notes
 
 - **For Khushi (K3, K6, K7):** Use `asset.id`, `asset.asset_type_id`, and `TypePart.component_id` (not display `label`) when scoping retrieval chunks, Copilot context, and agent trace `Asset Context` payloads. Expect `404` for unknown `asset_id` or `component_id`, and preserve `is_demo` / `geometry_is_illustrative` awareness when surfacing asset summaries.
-- **For Pragathi (P2, S5):** `GET /api/v1/assets` uses standard `{items, total, page, page_size}` pagination and supports `asset_type_id` and `model_key` filters. Always display `"Illustrative demo geometry — not engineering CAD"` when `geometry_is_illustrative` is `true` and `"Demo data — not live plant telemetry"` when `is_demo` is `true` [`UI_CONTRACTS.md`]. Use `GET /api/v1/assets/{id}/components` `tree` for the hierarchy sidebar and `items` for flat lookup.
-- **For S4 3D work (Shaman):** Every selectable mesh/group in the Three.js / GLB scene must have its `.name` equal to a `component_id` in `backend/app/manifests/<model_key>.manifest.json`. Add `impeller`, `shaft`, `bearings`, `coupling`, and `seal` to `nis_50_32_160.manifest.json` and its 3D model before S4 acceptance, finalize the illustrative parent-child nesting against real geometry, and keep `explode_vector` values synchronized with the manifest.
+- **For Pragathi (P2, S5):** `GET /api/v1/assets` uses standard `{items, total, page, page_size}` pagination and supports `asset_type_id` and `model_key` filters. Always display `"Illustrative demo geometry - not engineering CAD"` when `geometry_is_illustrative` is `true` and `"Demo data — not live plant telemetry"` when `is_demo` is `true` [`UI_CONTRACTS.md`, `S4`]. Use `GET /api/v1/assets/{id}/components` `tree` for the hierarchy sidebar and `items` for flat lookup.
+- **For S4 3D work (Shaman):** Every selectable mesh/group in the Three.js / GLB scene must have its `.name` equal to a `component_id` in `backend/app/manifests/<model_key>.manifest.json`. Add `impeller`, `shaft`, `bearings`, `coupling`, and `seal` to `nis_50_32_160.manifest.json` and the viewer (Option A procedural overlay, resolved in `S4`) before S4 acceptance, finalize the illustrative parent-child nesting against real geometry, and keep `explode_vector` values synchronized with the manifest.
 
 ---
 
@@ -553,7 +560,7 @@ When `python -m app.seed --demo` runs [`app/seed.py`]:
 - [ ] Pytest covers `GET /api/v1/assets/{id}` detail with `is_demo: true`, `geometry_is_illustrative: true`, `manufacturer: null`, and `rated_specs`
 - [ ] Pytest covers `GET /api/v1/assets/{id}/components` returning both flat `items` (including nullable `function`, `material`, `notes`) and nested `tree`
 - [ ] Pytest covers `GET /api/v1/assets/{id}/components/{component_id}` and unknown `component_id` returning `404`
-- [ ] Pytest covers unauthenticated requests returning `401` on all four endpoints (and authenticated access for all roles via the plant-scope hook)
+- [ ] Pytest covers unauthenticated requests returning `401` on all four endpoints (and authenticated access for all roles via S2 `resolve_scoped_plant_id`)
 - [ ] Pytest verifies seed idempotence (running seed twice creates no duplicates)
 - [ ] Pytest asserts every seeded `TypePart.component_id` equals its manifest `parts[].component_id`
 
@@ -570,8 +577,9 @@ When `python -m app.seed --demo` runs [`app/seed.py`]:
 
 ## 15. Open questions and items I could not verify
 
-1. **Component nesting (Owner: S4 geometry):** Confirm during S4 3D work whether `impeller` and `seal` nest under `pumpVolute`, and `shaft`, `bearings`, and `coupling` nest under `adapterBracket` in `nis_50_32_160.manifest.json`, based on the actual GLB hierarchy.
+1. **Component nesting (Owner: S4 geometry):** Confirm during S4 3D work whether `impeller` and `seal` nest under `pumpVolute`, and `shaft`, `bearings`, and `coupling` nest under `adapterBracket` in `nis_50_32_160.manifest.json`, based on the actual geometry.
 2. **Other manifests detailed parts (Owner: team):** Decide after S4 (`nis_50_32_160`) whether `chlf_12_20` (and/or `fanel_mikser`) should also receive detailed internal component nodes if schedule allows.
+3. **GLB binary verification (Resolved by S4):** `_source/public/models/chlf-t-12-20.glb` and `_source/public/models/nis-f-50-32-160.glb` are staged and documented in `S4-viewer-3d-contract.md` (`v0.1.1`).
 
 ---
 

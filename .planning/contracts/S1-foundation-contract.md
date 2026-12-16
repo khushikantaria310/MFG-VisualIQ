@@ -1,8 +1,14 @@
 # S1 Foundation Contract
 
-**Status:** PROPOSED FOR REVIEW | **Owner:** Shaman | **Reviewers:** Pragathi, Khushi | **Date:** 2026-12-13 | **Version:** 0.2.1
+**Status:** PROPOSED FOR REVIEW | **Owner:** Shaman | **Reviewers:** Pragathi, Khushi | **Date:** 2026-12-16 | **Version:** 0.2.2
 
 ---
+
+## Changelog (v0.2.1 -> v0.2.2)
+
+- Bumped version to `0.2.2` and date to `2026-12-16`.
+- Referenced `S2-roles-plant-scope-contract.md` (`v0.1.1`) as the authority for the four roles (`admin`, `plant_admin`, `technician`, `approver`) and plant-scope dependency (`resolve_scoped_plant_id`) in Section 9 and cross-references.
+- Noted Python `3.12+` project target (author-verified on Python `3.14.4`, consistent with `S8-verification-contract.md`).
 
 ## Changelog (v0.2 -> v0.2.1)
 
@@ -58,7 +64,7 @@ S1 transplants the reusable backend foundation from `_source/backend/` into `bac
 - Existing authentication, user/plant/asset-type/asset/rule/quota/document-storage CRUD, telemetry simulation, escalation tick, and `/approver/*` + `/technician/*` work-order workflows preserved with **14 of 17** baseline tests passing (3 AI/Ollama tests deferred to Khushi) and `ruff` clean.
 
 **What S1 does not deliver:**
-- **S2:** `Plant Admin` role and consistent plant-scope enforcement across all business endpoints [`PR-PLAN.md` S2].
+- **S2:** `plant_admin` role and consistent plant-scope enforcement (`resolve_scoped_plant_id`) across all business endpoints [`PR-PLAN.md` S2].
 - **S3:** Public-to-authenticated Asset Explorer endpoints (`GET /api/v1/assets/{id}/components`, `is_demo` / `geometry_is_illustrative` flags, component metadata) [`PR-PLAN.md` S3].
 - **S6:** Thin `/api/v1/work-orders` aliases from `API_CONTRACTS.md` [`PR-PLAN.md` S6; `API_CONTRACTS.md`].
 - **K1–K8 (Khushi):** Knowledge ingestion/chunking/search (`rag_service`), AI providers (`ai_router`, `ai_status`), Copilot, and agent trace modules [`PR-PLAN.md` K1–K8].
@@ -235,7 +241,7 @@ All commands below are for **Windows PowerShell** from `backend/`. No Docker is 
 - **SQLite (dev and default test fallback):** `sqlite:///./mfg_visualiq.db` [`.env.example`] (`_source/backend/app/config.py` currently defaults to `sqlite:///./cmms_dev.db`). Default `pytest` uses an isolated temporary SQLite file `<tmp_path>/test_cmms.db` [`tests/conftest.py`]; setting `$env:TEST_USE_POSTGRES = "1"` runs tests against PostgreSQL database `plantguard_test` [`tests/conftest.py`].
 - **Schema initialization rule:** `Base.metadata.create_all()` must **NOT** run at app startup or in request middleware outside tests. Run `alembic upgrade head` before starting the server.
 
-1. **Setup (Python 3.12+ virtual environment & dependencies):**
+1. **Setup (Python 3.12+ virtual environment & dependencies; staged backend verified on Python 3.14.4):**
    ```powershell
    cd backend
    python -m venv .venv
@@ -367,22 +373,22 @@ All handled errors return one consistent JSON shape [`app/errors.py`]:
 
 ## 9. Roles
 
-Comparison of planned roles in `PR-PLAN.md` / `REQUIREMENTS.md` (`PLAT-02`) vs existing `_source/backend/` (`app/schemas.py`, `app/security.py`, `app/models.py`):
+`S2-roles-plant-scope-contract.md` (`v0.1.1`) is the authority for the four-role model (`admin`, `plant_admin`, `technician`, `approver`), permission matrix, and `resolve_scoped_plant_id` plant-scope dependency. Comparison of planned roles in `PR-PLAN.md` / `S2` vs existing `_source/backend/` (`app/schemas.py`, `app/security.py`, `app/models.py`):
 
 | Role | Exists today? | Notes |
 |---|---|---|
-| `Admin` (`admin`) | Yes | Org-wide administrator (`plant_id = null`); enforced via `require_admin` [`app/security.py`] |
-| `Plant Admin` (`plant_admin`, PROPOSED) | No | Listed in `PR-PLAN.md` S2 & `REQUIREMENTS.md` PLAT-02; not present in `_source/backend/` `UserRole` literal [`app/schemas.py`] |
-| `Technician` (`technician`) | Yes | Enforced via `require_technician`; plant-scoped in telemetry/workspace routes when `plant_id` is set [`app/security.py`] |
-| `Approver` (`approver`) | Yes | Enforced via `require_approver`; plant-scoped in telemetry/workspace routes when `plant_id` is set [`app/security.py`] |
+| `admin` | Yes | Org-wide administrator (`plant_id = null`); enforced via `require_admin` [`app/security.py`] |
+| `plant_admin` (`PROPOSED`) | No | Defined in `S2-roles-plant-scope-contract.md` & `REQUIREMENTS.md` PLAT-02; arrives in S2 |
+| `technician` | Yes | Enforced via `require_technician`; plant-scoped (`resolve_scoped_plant_id` in S2) [`app/security.py`] |
+| `approver` | Yes | Enforced via `require_approver`; plant-scoped (`resolve_scoped_plant_id` in S2) [`app/security.py`] |
 
 **Seeded DEMO users per role** (emails only; no passwords; PlantGuard domain kept in S1) [`app/seed.py`]:
-- **Admin (DEMO):** `admin@plantguard.io` (`plant_id = null`)
-- **Plant Admin:** None seeded in `_source` (PROPOSED for S2)
-- **Approver (DEMO):** `approver@plantguard.io` (assigned to `MAIN` plant)
-- **Technician (DEMO):** `tech@plantguard.io` (assigned to `MAIN` plant)
+- **`admin` (DEMO):** `admin@plantguard.io` (`plant_id = null`)
+- **`plant_admin` (DEMO, `PROPOSED` in S2):** `plantadmin@plantguard.io` (assigned to `MAIN` plant, see `S2`)
+- **`approver` (DEMO):** `approver@plantguard.io` (assigned to `MAIN` plant)
+- **`technician` (DEMO):** `tech@plantguard.io` (assigned to `MAIN` plant)
 
-*Plant-scope rules (including `Plant Admin` and consistent plant-scope enforcement across all business endpoints) arrive in **S2** [`PR-PLAN.md` S2].*
+*Full 4-role plant-scope enforcement (`resolve_scoped_plant_id`) arrives in **S2** [`S2-roles-plant-scope-contract.md`, `PR-PLAN.md` S2].*
 
 ---
 
@@ -440,7 +446,7 @@ Comparison of planned roles in `PR-PLAN.md` / `REQUIREMENTS.md` (`PLAT-02`) vs e
 - **Documents (`app/routers/documents.py`, ingestion replaced by no-op hook):**
   - `GET/POST /api/v1/asset-types/{type_id}/documents`, `GET/POST /api/v1/plants/{plant_id}/documents`, `GET/POST /api/v1/assets/{asset_id}/documents`, `GET /api/v1/documents/{doc_id}/download`, `DELETE /api/v1/documents/{doc_id}`
 - **AI Status Stub (`app/routers/workspaces.py:174-176` -> `work_orders` / `ai_status` stub):**
-  - `GET /api/v1/ai/status` (`require_admin` [`app/routers/workspaces.py:175`]): kept in S1 as a fixed not-configured stub preserving the exact keys of `get_ai_status_summary()` [`app/ai_status.py:46-70`]. Real implementation moves to Khushi (K5); Pragathi's Integrations page (P6) builds against this stable route.
+  - `GET /api/v1/ai/status` (`require_admin` [`app/routers/workspaces.py:175`]): kept in S1 as a fixed not-configured stub preserving the exact keys of `get_ai_status_summary()` [`app/ai_status.py:46-70`]; `fallback_mode` enum is `"mock" | "ollama" | "not_configured"` (`"not_configured"` in S1 stub). Real implementation moves to Khushi (K5); Pragathi's Integrations page (P6) builds against this stable route.
   ```json
   {
     "providers": [
@@ -581,6 +587,8 @@ Files read to produce this contract:
 - `.planning/STATE.md`
 - `.planning/contracts/API_CONTRACTS.md`
 - `.planning/contracts/UI_CONTRACTS.md`
+- `.planning/contracts/S2-roles-plant-scope-contract.md`
+- `.planning/contracts/S8-verification-contract.md`
 - `README.md`
 - `.env.example`
 - `_source/backend/requirements.txt`
