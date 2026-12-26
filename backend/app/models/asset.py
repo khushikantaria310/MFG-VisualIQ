@@ -4,6 +4,8 @@ from typing import TYPE_CHECKING
 from sqlalchemy import (
     JSON,
     Boolean,
+    false,
+    true,
     Date,
     DateTime,
     Float,
@@ -39,6 +41,7 @@ class AssetType(Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     model_key: Mapped[str] = mapped_column(String(64), nullable=False)
     source_type: Mapped[str] = mapped_column(String(32), default="CAD_STEP", server_default="CAD_STEP", nullable=False)
+    geometry_is_illustrative: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
     model_url: Mapped[str | None] = mapped_column(String(255), nullable=True)
     manifest_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -64,6 +67,9 @@ class TypePart(Base):
     component_id: Mapped[str] = mapped_column(String(120), nullable=False)
     label: Mapped[str] = mapped_column(String(160), nullable=False)
     parent_component_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    function: Mapped[str | None] = mapped_column(Text)
+    material: Mapped[str | None] = mapped_column(Text)
+    notes: Mapped[str | None] = mapped_column(Text)
     explode_vector: Mapped[list[float]] = mapped_column(JSON, default=lambda: [0.0, 0.0, 0.0], nullable=False)
 
     asset_type: Mapped["AssetType"] = relationship(back_populates="parts")
@@ -98,6 +104,8 @@ class Asset(Base):
     name: Mapped[str] = mapped_column(String(160), nullable=False)
     tag: Mapped[str] = mapped_column(String(64), nullable=False)
     serial_no: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    rated_specs: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     installed_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     telemetry_stream_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
     status: Mapped[str] = mapped_column(String(24), default="active", nullable=False)  # active | inactive
