@@ -14,13 +14,13 @@ $al = '.\.venv\Scripts\alembic.exe'
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
 ~~~
 
-Pydantic Settings reads the backend working directory's `.env` as UTF-8. Process variables override file values for the same key. The example enables the local role switcher. The code defaults to `DEV_MODE=false`. Keep the switcher and demo data local. Omitting `SECRET_KEY` generates an ephemeral key. Sessions expire on restart in that mode. Configure a private, stable random key for persistent sessions, set secure cookies over HTTPS and disable dev mode. Never commit local settings or credentials.
+Pydantic Settings reads the backend working directory's `.env` as UTF-8. Process variables override file values for the same key. The example enables the local role switcher. The code defaults to `DEV_MODE=false`. Keep the switcher and demo data local. Only `DEV_MODE=true` allows an omitted `SECRET_KEY`. In that case settings generate an ephemeral key and restarting the process invalidates previous sessions. When development mode is off, configure a nonempty private signing key before running the app, Alembic or seeds. Blank values are always rejected. A supplied key is used unchanged in both modes. Configure a private, stable random key for persistent sessions, set secure cookies over HTTPS and disable dev mode. Never commit local settings or credentials.
 
 ## Choose a database before migrating
 
 The first nonempty setting wins, in order of `POSTGRES_URL`, `DATABASE_URL` and `SQLITE_FALLBACK_URL`. The last defaults to `sqlite:///./mfg_visualiq.db`. A failed PostgreSQL connection stops the operation. Check for inherited overrides before using SQLite. Do not print connection strings containing credentials.
 
-For PostgreSQL, provision a dedicated empty local database and a role with schema privileges. Use local libpq authentication or a private configuration file. For example, with an existing local PostgreSQL installation and authorized role, set `DATABASE_URL=postgresql+psycopg://localhost/mfg_visualiq` in the private file and leave `POSTGRES_URL` unset. Both postgres:// and postgresql:// are normalized to psycopg. Use a separate disposable database for verification.
+For PostgreSQL, provision a dedicated empty local database and a role with schema privileges. Use local libpq authentication or a private configuration file. For example, with an existing local PostgreSQL installation and authorized role, set `DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:5433/mfg_visualiq` in the private file and leave `POSTGRES_URL` unset. Both postgres:// and postgresql:// are normalized to psycopg. Use a separate disposable database for verification.
 
 For a fresh local SQLite run, leave both higher-priority URLs unset in the file and shell. To reset safely, stop the server and select a new file and storage directory. Check first that POSTGRES_URL is absent in both places. Keep the previous database and uploads intact.
 
@@ -73,4 +73,18 @@ $env:TEST_USE_POSTGRES = '0'
 
 The baseline contains 14 active original tests. tests/deferred_khushi preserves the Ollama startup test and both Phase E tests outside normal collection. tests/test_s1_foundation.py adds S1 regressions. The workflow test also checks nullable summaries and QA notes. Starlette may warn about the approved httpx TestClient dependency.
 
-Tests override inherited database settings before application imports and use temporary SQLite files. Only isolated test fixtures create tables directly. For an authorized disposable local PostgreSQL database named plantguard_test, set TEST_USE_POSTGRES to 1 in the shell and pass `--disposable-postgres postgresql+psycopg://localhost/plantguard_test` to pytest. This requires an explicit local target and permission to create a unique test schema. Cleanup drops only the generated schema. Never point this at shared data. Use a separate fresh disposable database to verify Alembic and the seed CLI on PostgreSQL.
+SQLite tests use temporary files and a test-only signing key. They override inherited database URLs before importing the app. Only isolated fixtures use create_all. The PostgreSQL test fixture requires TEST_USE_POSTGRES=1 and the exact password-free --disposable-postgres URL supplied by the verifier. It checks server identity before creating a unique schema for each test. Cleanup drops only that generated schema. Production database settings remain configurable.
+
+## Verify PostgreSQL 17.12 on Windows
+
+Use Windows PowerShell 5.1 from the repository root. Run once on the two fresh, authorized databases. The verifier targets only postgres at 127.0.0.1 port 5433 in D:\ganesh_project\postgres_visualiq. It requires the existing backend virtual environment and permission to inspect local listeners. No service management or software installation is needed.
+
+~~~powershell
+powershell.exe -NoProfile -File .\backend\scripts\verify_s1.ps1
+~~~
+
+Enter the database password only at the masked prompt. The script uses a temporary owner-only PGPASSFILE with escaped values for the two databases. It removes the file in a finally block on success or failure. The verification process generates its own short-lived signing key, runs outside the project settings directory and leaves your shell settings alone.
+
+Both databases must be fresh. The script checks server identity, data directory, database names, schemas and public objects before migrations. It applies 0001 through 0003 to mfg_visualiq, checks the ORM, text search and actual embedding type, then seeds twice and compares all records. It passes both database URL variables pointing at plantguard_test to the test subprocess. The application smoke test runs on mfg_visualiq and can add simulated telemetry. It uses port 8000 or falls back to 8001 without stopping existing processes.
+
+Keep the output for the verification report. If the script stops after migrations or seeding, preserve the databases and inspect the reported stage before retrying. It intentionally refuses to reset or overwrite a populated database. If the vector extension is unavailable, the verifier reports native vector checks separately and checks the JSON fallback. No extension software is installed.

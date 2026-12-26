@@ -2,7 +2,7 @@ import os
 import secrets
 from functools import lru_cache
 from pathlib import Path
-from pydantic import Field, field_validator
+from pydantic import Field, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _IS_VERCEL = os.environ.get("VERCEL") == "1"
@@ -21,12 +21,14 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        hide_input_in_errors=True,
     )
 
     POSTGRES_URL: str | None = None
     DATABASE_URL: str | None = None
     SQLITE_FALLBACK_URL: str = "sqlite:///./mfg_visualiq.db"
-    SECRET_KEY: str = Field(default_factory=lambda: secrets.token_urlsafe(48), min_length=1)
+    DEV_MODE: bool = False
+    SECRET_KEY: str = Field(default=None, validate_default=True, repr=False)
     STORAGE_DIR: str = "/tmp/storage" if _IS_VERCEL else "./storage"
     ALLOW_PUBLIC_SIGNUP: bool = False
     COOKIE_SECURE: bool = _IS_VERCEL
@@ -35,7 +37,15 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
     AUTH_COOKIE_NAME: str = "cmms_session"
     REFRESH_COOKIE_NAME: str = "cmms_refresh"
-    DEV_MODE: bool = False
+
+    @field_validator("SECRET_KEY", mode="before")
+    @classmethod
+    def validate_signing_key(cls, value: object, info: ValidationInfo) -> str:
+        if value is None and info.data.get("DEV_MODE") is True:
+            return secrets.token_urlsafe(48)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("Set a nonempty SECRET_KEY. Only development mode allows omission.")
+        return value
 
     @field_validator("SQLITE_FALLBACK_URL")
     @classmethod

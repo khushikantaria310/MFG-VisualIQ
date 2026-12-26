@@ -6,12 +6,16 @@ import sys
 from pathlib import Path
 from unittest.mock import AsyncMock
 
+import pytest
+from pydantic import ValidationError
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, inspect, select
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import Session, configure_mappers
+
+from s1_target import checked_test_target
 
 from app.config import Settings
 from app.database import Base, get_db
@@ -165,9 +169,10 @@ def test_live_event_envelope_and_plant_filter():
 def test_import_does_not_connect_to_configured_database(tmp_path):
     target = tmp_path / "untouched.db"
     env = dict(os.environ, POSTGRES_URL="", DATABASE_URL=f"sqlite:///{target}")
+    env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1])
     subprocess.run(
         [sys.executable, "-c", "import app.main"],
-        cwd=Path(__file__).resolve().parents[1],
+        cwd=tmp_path,
         env=env,
         check=True,
     )
@@ -190,3 +195,53 @@ def test_dev_switch_and_cors(client):
         "access-control-allow-origin"
         not in client.get("/api/v1/health", headers={"Origin": "https://example.com"}).headers
     )
+
+
+@pytest.mark.parametrize("dev_mode", [True, False], ids=["development", "nondevelopment"])
+@pytest.mark.parametrize("provided", [True, False], ids=["provided", "absent"])
+def test_signing_key_policy(monkeypatch, dev_mode, provided):
+    import secrets
+
+    monkeypatch.setenv("DEV_MODE", str(dev_mode))
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    if provided:
+        key = secrets.token_urlsafe(48)
+        monkeypatch.setenv("SECRET_KEY", key)
+        settings = Settings(_env_file=None)
+        assert secrets.compare_digest(settings.SECRET_KEY, key)
+        assert key not in repr(settings)
+    elif dev_mode:
+        first = Settings(_env_file=None)
+        second = Settings(_env_file=None)
+        assert first.SECRET_KEY and not secrets.compare_digest(first.SECRET_KEY, second.SECRET_KEY)
+    else:
+        with pytest.raises(ValidationError, match="nonempty SECRET_KEY") as exc:
+            Settings(_env_file=None)
+        assert "input_value" not in str(exc.value)
+
+
+def test_blank_key_rejected_even_in_dev_mode():
+    with pytest.raises(ValidationError, match="nonempty SECRET_KEY"):
+        Settings(_env_file=None, DEV_MODE=True, SECRET_KEY="   ")
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        None,
+        "postgresql+psycopg://postgres@127.0.0.1/plantguard_test",
+        "postgresql+psycopg://postgres@127.0.0.1:5432/plantguard_test",
+        "postgresql+psycopg://postgres@localhost:5433/plantguard_test",
+        "postgresql+psycopg://postgres@127.0.0.1:5433/mfg_visualiq",
+        "postgresql+psycopg://postgres@127.0.0.1:5433/plantguard_test?options=override",
+        "postgresql://postgres@127.0.0.1:5433/plantguard_test",
+    ],
+)
+def test_disposable_target_rejected_before_connect(target):
+    with pytest.raises(ValueError, match="approved"):
+        checked_test_target(target)
+
+
+def test_disposable_target_accepted_without_connecting():
+    url = checked_test_target("postgresql+psycopg://postgres@127.0.0.1:5433/plantguard_test")
+    assert (url.host, url.port, url.database) == ("127.0.0.1", 5433, "plantguard_test")

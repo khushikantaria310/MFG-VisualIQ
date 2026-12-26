@@ -3,13 +3,14 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, text
-from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
+
+from s1_target import PG_TEST_URL, POSTGRES_TESTS, checked_test_target
 
 # Guard module-level engines before importing any application code.
 os.environ.update(
-    POSTGRES_URL="",
-    DATABASE_URL="sqlite:///:memory:",
+    POSTGRES_URL=PG_TEST_URL if POSTGRES_TESTS else "",
+    DATABASE_URL=PG_TEST_URL if POSTGRES_TESTS else "sqlite:///:memory:",
     SQLITE_FALLBACK_URL="sqlite:///:memory:",
     CORS_ORIGINS="http://localhost:5173,http://127.0.0.1:5173",
     COOKIE_SECURE="false",
@@ -32,24 +33,24 @@ def pytest_addoption(parser):
 def isolated_url(tmp_path, monkeypatch, request):
     url = f"sqlite:///{tmp_path / 'test_cmms.db'}"
     admin = None
-    if os.environ.get("TEST_USE_POSTGRES") == "1":
-        explicit = request.config.getoption("--disposable-postgres")
-        if not explicit:
-            pytest.fail("PostgreSQL tests require an explicit --disposable-postgres URL")
-        target = make_url(explicit)
-        if (
-            target.drivername != "postgresql+psycopg"
-            or target.database != "plantguard_test"
-            or target.host not in {"localhost", "127.0.0.1", "::1"}
-            or target.query
-        ):
-            pytest.fail("Expected a local postgresql+psycopg plantguard_test URL without query options")
+    if POSTGRES_TESTS:
+        target = checked_test_target(request.config.getoption("--disposable-postgres"))
+        # libpq can route around a hostname via inherited service or address settings.
+        for name in ("PGSERVICE", "PGSERVICEFILE", "PGOPTIONS", "PGPASSWORD"):
+            monkeypatch.delenv(name, raising=False)
+        monkeypatch.setenv("PGHOSTADDR", "127.0.0.1")
         schema = "test_" + uuid4().hex
         admin = create_engine(target)
         with admin.begin() as conn:
+            identity = conn.execute(
+                text("SELECT current_database(), host(inet_server_addr()), inet_server_port(), current_user")
+            ).one()
+            if tuple(identity) != ("plantguard_test", "127.0.0.1", 5433, "postgres"):
+                pytest.fail("Refusing unexpected PostgreSQL server or database")
             conn.execute(text(f"CREATE SCHEMA {schema}"))
         url = target.update_query_dict({"options": f"-csearch_path={schema}"}).render_as_string(hide_password=False)
 
+    monkeypatch.setenv("POSTGRES_URL", url if POSTGRES_TESTS else "")
     monkeypatch.setenv("DATABASE_URL", url)
     monkeypatch.setenv("STORAGE_DIR", str(tmp_path / "storage"))
     monkeypatch.setenv("ALLOW_PUBLIC_SIGNUP", "false")

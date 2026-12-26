@@ -28,7 +28,7 @@ def test_alembic_migrations_clean_from_scratch(isolated_url):
     backend_dir = Path(__file__).resolve().parents[1]
     cfg = Config(str(backend_dir / "alembic.ini"))
     cfg.set_main_option("script_location", str(backend_dir / "alembic"))
-    cfg.set_main_option("sqlalchemy.url", target_url)
+    cfg.set_main_option("sqlalchemy.url", target_url.replace("%", "%%"))
 
     command.upgrade(cfg, "head")
 
