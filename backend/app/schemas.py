@@ -1,8 +1,8 @@
 from datetime import date, datetime
 from typing import Literal
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 
-UserRole = Literal["admin", "approver", "technician"]
+UserRole = Literal["admin", "plant_admin", "approver", "technician"]
 DocumentKind = Literal["manual", "sop", "datasheet", "wiring", "other"]
 AssetStatus = Literal["active", "inactive"]
 RuleResponse = Literal["emergency", "workorder", "inspection"]
@@ -61,6 +61,13 @@ class UserCreateRequest(BaseModel):
     temporary_password: str | None = Field(default=None, min_length=8, max_length=128)
 
 
+    @model_validator(mode="after")
+    def validate_assignment(self):
+        if self.role != "admin" and self.plant_id is None:
+            raise ValueError("A plant is required for non-admin users.")
+        return self
+
+
 class UserCreateResponse(BaseModel):
     user: UserOut
     temporary_password: str
@@ -70,6 +77,13 @@ class UserUpdateRequest(BaseModel):
     full_name: str | None = Field(default=None, min_length=2, max_length=160)
     role: UserRole | None = None
     plant_id: int | None = None
+
+
+    @model_validator(mode="after")
+    def validate_assignment(self):
+        if self.role not in (None, "admin") and "plant_id" in self.model_fields_set and self.plant_id is None:
+            raise ValueError("A plant is required for non-admin users.")
+        return self
 
 
 class DevSwitchRequest(BaseModel):

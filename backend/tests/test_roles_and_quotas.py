@@ -16,12 +16,14 @@ def _signup_admin(client: TestClient) -> dict:
 
 def test_non_admin_gets_403_on_admin_endpoints(client: TestClient):
     _signup_admin(client)
+    main_id = client.get("/api/v1/plants").json()["items"][0]["id"]
     tech_res = client.post(
         "/api/v1/users",
         json={
             "full_name": "Tom Tech",
             "email": "tom@example.com",
             "role": "technician",
+            "plant_id": main_id,
             "temporary_password": "TempPassword1!",
         },
     )
@@ -56,6 +58,7 @@ def test_non_admin_gets_403_on_admin_endpoints(client: TestClient):
 def test_quotas_for_users_assets_documents_and_plan_switch(client: TestClient):
     admin = _signup_admin(client)
 
+    main_id = client.get("/api/v1/plants").json()["items"][0]["id"]
     # Starter plan has max_users=5; admin is 1 -> add 4 more, 5th fails
     for i in range(4):
         r = client.post(
@@ -64,6 +67,7 @@ def test_quotas_for_users_assets_documents_and_plan_switch(client: TestClient):
                 "full_name": f"User {i}",
                 "email": f"user{i}@example.com",
                 "role": "technician",
+                "plant_id": main_id,
             },
         )
         assert r.status_code == 201
@@ -74,6 +78,7 @@ def test_quotas_for_users_assets_documents_and_plan_switch(client: TestClient):
             "full_name": "Extra User",
             "email": "extra@example.com",
             "role": "technician",
+            "plant_id": main_id,
         },
     )
     assert over_user.status_code == 403
@@ -96,12 +101,11 @@ def test_quotas_for_users_assets_documents_and_plan_switch(client: TestClient):
             "is_active": True,
         },
     ).json()
-    switch_fail = client.post(
-        "/api/v1/organization/plan", json={"plan_id": tiny_plan["id"]}
-    )
+    switch_fail = client.post("/api/v1/organization/plan", json={"plan_id": tiny_plan["id"]})
     assert switch_fail.status_code == 409
     assert switch_fail.json()["code"] == "quota_exceeded"
 
+    main_id = client.get("/api/v1/plants").json()["items"][0]["id"]
     # Starter plan max_assets=5 -> create 5 assets, 6th fails
     asset_type_id = client.get("/api/v1/asset-types").json()["items"][0]["id"]
     plant_id = client.get("/api/v1/plants").json()["items"][0]["id"]

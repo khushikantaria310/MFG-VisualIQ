@@ -6,7 +6,7 @@ from app.audit import write_audit
 from app.config import get_settings
 from app.database import get_db
 from app.errors import ApiException
-from app.models import Organization, User, utcnow
+from app.models import Organization, Plant, User, utcnow
 from app.schemas import (
     ChangePasswordRequest,
     DevSwitchRequest,
@@ -115,8 +115,12 @@ def signup(
             message="Sign-up is closed. Ask an admin to add your account.",
         )
 
+    main_ids = db.scalars(select(Plant.id).where(Plant.org_id == org.id, Plant.code == "MAIN")).all()
+    if len(main_ids) != 1:
+        raise ApiException(status_code=422, code="validation_error", message="No unique MAIN plant for signup.")
     user = User(
         org_id=org.id,
+        plant_id=main_ids[0],
         email=email,
         full_name=body.full_name.strip(),
         password_hash=hash_password(body.password),

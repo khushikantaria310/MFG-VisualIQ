@@ -3,7 +3,8 @@ from datetime import datetime, timedelta, timezone
 import time
 import bcrypt
 import jwt
-from fastapi import Depends, Request, Response
+from typing import Annotated
+from fastapi import Depends, Query, Request, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -188,6 +189,7 @@ def require_roles(*allowed_roles: str):
                 code="forbidden",
                 message=f"Access denied for role '{user.role}'.",
             )
+        enforce_plant_scope(user, None)
         return user
 
     return _dependency
@@ -203,9 +205,19 @@ def enforce_plant_scope(user: User, plant_id: int | None) -> None:
     """Restrict non-admin plant-scoped users to their assigned plant_id."""
     if user.role == "admin":
         return
-    if user.plant_id is not None and plant_id is not None and user.plant_id != plant_id:
+    if user.role not in ("plant_admin", "approver", "technician"):
+        raise ApiException(status_code=403, code="forbidden", message="Access denied.")
+    if user.plant_id is None or (plant_id is not None and user.plant_id != plant_id):
         raise ApiException(
             status_code=403,
             code="forbidden_plant",
             message="You do not have permission to access another plant.",
         )
+
+
+def resolve_scoped_plant_id(
+    requested_plant_id: Annotated[int | None, Query(alias="plant_id")] = None,
+    current_user: User = Depends(get_current_user),
+) -> int | None:
+    enforce_plant_scope(current_user, requested_plant_id)
+    return requested_plant_id if current_user.role == "admin" else current_user.plant_id

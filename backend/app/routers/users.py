@@ -21,6 +21,14 @@ from app.security import hash_password, require_admin
 router = APIRouter(prefix="/users", tags=["users"])
 
 
+def _validate_assignment(db: Session, org_id: int, role: str, plant_id: int | None) -> None:
+    if plant_id is None and role == "admin":
+        return
+    if plant_id is None or db.scalar(select(Plant.id).where(Plant.id == plant_id, Plant.org_id == org_id)) is None:
+        raise ApiException(status_code=422, code="validation_error", message="Choose a valid plant.",
+                           fields={"plant_id": "Choose a plant in your organization."})
+
+
 def _generate_temp_password(length: int = 12) -> str:
     alphabet = string.ascii_letters + string.digits
     return "".join(secrets.choice(alphabet) for _ in range(length))
@@ -92,17 +100,7 @@ def create_user(
             fields={"email": "This email is already registered."},
         )
 
-    if body.plant_id is not None:
-        plant = db.scalar(
-            select(Plant).where(Plant.id == body.plant_id, Plant.org_id == current_user.org_id)
-        )
-        if plant is None:
-            raise ApiException(
-                status_code=400,
-                code="invalid_plant",
-                message="Selected plant does not exist in your organization.",
-                fields={"plant_id": "Choose a valid plant."},
-            )
+    _validate_assignment(db, current_user.org_id, body.role, body.plant_id)
 
     temp_pw = body.temporary_password or _generate_temp_password()
     user = User(
@@ -144,6 +142,8 @@ def update_user(
     if user is None:
         raise ApiException(status_code=404, code="not_found", message="User not found.")
 
+    plant_id = body.plant_id if "plant_id" in body.model_fields_set else user.plant_id
+    _validate_assignment(db, current_user.org_id, body.role or user.role, plant_id)
     if body.role is not None and user.role == "admin" and body.role != "admin" and user.is_active:
         if _active_admin_count(db, current_user.org_id) <= 1:
             raise ApiException(
@@ -156,19 +156,7 @@ def update_user(
         user.full_name = body.full_name.strip()
     if body.role is not None:
         user.role = body.role
-    if "plant_id" in body.model_fields_set:
-        if body.plant_id is not None:
-            plant = db.scalar(
-                select(Plant).where(Plant.id == body.plant_id, Plant.org_id == current_user.org_id)
-            )
-            if plant is None:
-                raise ApiException(
-                    status_code=400,
-                    code="invalid_plant",
-                    message="Selected plant does not exist in your organization.",
-                    fields={"plant_id": "Choose a valid plant."},
-                )
-        user.plant_id = body.plant_id
+    user.plant_id = plant_id
 
     write_audit(
         db,

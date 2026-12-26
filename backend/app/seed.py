@@ -1,4 +1,5 @@
 import argparse
+import secrets
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -179,6 +180,7 @@ def seed_demo_data(db: Session) -> None:
         db.flush()
 
     demo_users = [
+        ("plantadmin@plantguard.io", "Plant Admin", "plant_admin", main_plant.id, secrets.token_urlsafe(32)),
         ("admin@plantguard.io", "Shaman Krishna", "admin", None, "Admin123!"),
         ("approver@plantguard.io", "Priya Approver", "approver", main_plant.id, "Approver123!"),
         ("tech@plantguard.io", "Rohan Technician", "technician", main_plant.id, "Tech123!"),
@@ -186,7 +188,7 @@ def seed_demo_data(db: Session) -> None:
     for email, name, role, pid, pw in demo_users:
         legacy_email = email.replace("@plantguard.io", "@plantguard.local")
         legacy = db.scalar(select(User).where(User.email == legacy_email))
-        if legacy is not None and db.scalar(select(User).where(User.email == email)) is None:
+        if role != "plant_admin" and legacy is not None and legacy.org_id == org.id and db.scalar(select(User).where(User.email == email)) is None:
             legacy.email = email
             legacy.password_hash = hash_password(pw)
             legacy.must_change_password = False

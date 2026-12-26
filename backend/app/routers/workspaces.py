@@ -33,6 +33,7 @@ from app.routers.assets import _asset_to_detail
 from app.routers.documents import doc_to_out
 from app.security import (
     enforce_plant_scope,
+    resolve_scoped_plant_id,
     require_admin,
     require_any_role,
     require_approver,
@@ -112,12 +113,6 @@ def _get_wo_scoped(db: Session, current_user: User, wo_id: int) -> WorkOrder:
         raise ApiException(status_code=404, code="not_found", message="Work order not found.")
     enforce_plant_scope(current_user, wo.plant_id)
     return wo
-
-
-def _plant_scope_filter(current_user: User, requested_plant_id: int | None) -> int | None:
-    if requested_plant_id is not None:
-        enforce_plant_scope(current_user, requested_plant_id)
-    return current_user.plant_id if current_user.plant_id is not None else requested_plant_id
 
 
 def _asset_workings_payload(db: Session, asset: Asset) -> dict:
@@ -229,7 +224,7 @@ def approver_queues(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_approver),
 ):
-    eff_plant = _plant_scope_filter(current_user, plant_id)
+    eff_plant = resolve_scoped_plant_id(plant_id, current_user)
     stmt = select(WorkOrder).where(WorkOrder.org_id == current_user.org_id)
     if eff_plant is not None:
         stmt = stmt.where(WorkOrder.plant_id == eff_plant)
@@ -286,7 +281,7 @@ def approver_work_orders(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_approver),
 ):
-    eff_plant = _plant_scope_filter(current_user, plant_id)
+    eff_plant = resolve_scoped_plant_id(plant_id, current_user)
     stmt = select(WorkOrder).where(WorkOrder.org_id == current_user.org_id)
     if eff_plant is not None:
         stmt = stmt.where(WorkOrder.plant_id == eff_plant)
@@ -494,7 +489,7 @@ def approver_history(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_approver),
 ):
-    eff_plant = _plant_scope_filter(current_user, plant_id)
+    eff_plant = resolve_scoped_plant_id(plant_id, current_user)
     stmt = select(WorkOrder).where(WorkOrder.org_id == current_user.org_id)
     if eff_plant is not None:
         stmt = stmt.where(WorkOrder.plant_id == eff_plant)
@@ -521,7 +516,7 @@ def approver_assets(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_approver),
 ):
-    eff_plant = _plant_scope_filter(current_user, plant_id)
+    eff_plant = resolve_scoped_plant_id(plant_id, current_user)
     stmt = select(Asset).where(Asset.org_id == current_user.org_id)
     if eff_plant is not None:
         stmt = stmt.where(Asset.plant_id == eff_plant)
@@ -585,7 +580,7 @@ def technician_workspace(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_technician),
 ):
-    eff_plant = _plant_scope_filter(current_user, plant_id)
+    eff_plant = resolve_scoped_plant_id(plant_id, current_user)
     wo_stmt = select(WorkOrder).where(
         WorkOrder.org_id == current_user.org_id,
         WorkOrder.status.in_(["OPEN", "AUTO_APPROVED", "IN_PROGRESS", "ON_HOLD", "SUBMITTED_QA"]),
@@ -644,7 +639,7 @@ def technician_work_orders(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_technician),
 ):
-    eff_plant = _plant_scope_filter(current_user, plant_id)
+    eff_plant = resolve_scoped_plant_id(plant_id, current_user)
     stmt = select(WorkOrder).where(WorkOrder.org_id == current_user.org_id)
     if eff_plant is not None:
         stmt = stmt.where(WorkOrder.plant_id == eff_plant)
@@ -819,7 +814,7 @@ def technician_history(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_technician),
 ):
-    eff_plant = _plant_scope_filter(current_user, plant_id)
+    eff_plant = resolve_scoped_plant_id(plant_id, current_user)
     stmt = select(WorkOrder).where(WorkOrder.org_id == current_user.org_id)
     if eff_plant is not None:
         stmt = stmt.where(WorkOrder.plant_id == eff_plant)
@@ -846,7 +841,7 @@ def technician_assets(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_technician),
 ):
-    eff_plant = _plant_scope_filter(current_user, plant_id)
+    eff_plant = resolve_scoped_plant_id(plant_id, current_user)
     stmt = select(Asset).where(Asset.org_id == current_user.org_id)
     if eff_plant is not None:
         stmt = stmt.where(Asset.plant_id == eff_plant)

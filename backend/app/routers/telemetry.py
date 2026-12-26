@@ -21,7 +21,7 @@ from app.models import (
     WorkOrder,
     utcnow,
 )
-from app.security import enforce_plant_scope, require_admin, require_any_role, require_roles
+from app.security import enforce_plant_scope, require_admin, require_any_role, require_roles, resolve_scoped_plant_id
 from app.telemetry_engine import (
     ensure_telemetry_stream,
     run_escalation_tick,
@@ -263,13 +263,7 @@ def list_alerts(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_any_role),
 ):
-    if plant_id is not None:
-        enforce_plant_scope(current_user, plant_id)
-    effective_plant_id = (
-        current_user.plant_id
-        if current_user.role != "admin" and current_user.plant_id is not None
-        else plant_id
-    )
+    effective_plant_id = resolve_scoped_plant_id(plant_id, current_user)
     stmt = select(Alert).where(Alert.org_id == current_user.org_id)
     if effective_plant_id is not None:
         stmt = stmt.where(Alert.plant_id == effective_plant_id)
@@ -439,7 +433,8 @@ async def live_updates_ws(websocket: WebSocket):
     db = SessionLocal()
     try:
         user = db.scalar(select(User).where(User.id == user_id))
-        if user is None or not user.is_active:
+        if (user is None or not user.is_active or user.role not in ("admin", "approver", "technician")
+                or (user.role != "admin" and user.plant_id is None)):
             await websocket.close(code=4403)
             return
         org_id = user.org_id
