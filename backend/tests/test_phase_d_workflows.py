@@ -186,6 +186,7 @@ def test_phase_d_tier1_tier2_tier3_lifecycles_and_plant_rbac(client: TestClient)
 
     detail = tech_c.get(f"/api/v1/technician/work-orders/{wo_t1_id}")
     assert detail.status_code == 200
+    assert detail.json()["part_history_summary"] is None
     assert detail.json()["work_order"]["component_id"] == "electricMotor"
 
     assert tech_c.post(f"/api/v1/technician/work-orders/{wo_t1_id}/start").json()["status"] == "IN_PROGRESS"
@@ -197,6 +198,7 @@ def test_phase_d_tier1_tier2_tier3_lifecycles_and_plant_rbac(client: TestClient)
         files={"files": ("bearing_fix.png", png_bytes, "image/png")},
     )
     assert qa_sub.status_code == 200
+    assert qa_sub.json()["ai_compliance_summary"] is None
     assert qa_sub.json()["status"] == "SUBMITTED_QA"
     ev_url = qa_sub.json()["evidence_urls"][0]
 
@@ -208,12 +210,15 @@ def test_phase_d_tier1_tier2_tier3_lifecycles_and_plant_rbac(client: TestClient)
     queues = approver_c.get("/api/v1/approver/queues").json()
     assert any(w["id"] == wo_t1_id for w in queues["qa_queue"])
     assert any(w["id"] == wo_t2_id for w in queues["pending_approval"])
+    assert next(w for w in queues["pending_approval"] if w["id"] == wo_t2_id)["ai_breakdown_summary"] is None
 
     closed_t1 = approver_c.post(
         f"/api/v1/approver/work-orders/{wo_t1_id}/qa-close",
         json={"notes": "Vibration back under 2.0 mm/s"},
     )
     assert closed_t1.status_code == 200
+    assert closed_t1.json()["ai_summary"] is None
+    assert closed_t1.json()["ai_compliance_summary"] == "Not configured | QA note: Vibration back under 2.0 mm/s"
     assert closed_t1.json()["status"] == "CLOSED"
 
     # --- TIER 2 FULL LIFECYCLE (APPROVE -> SUBMIT -> HOLD -> RE-SUBMIT -> CLOSE) ---

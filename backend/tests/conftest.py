@@ -8,8 +8,13 @@ from sqlalchemy.orm import sessionmaker
 
 # Guard module-level engines before importing any application code.
 os.environ.update(
-    POSTGRES_URL="", DATABASE_URL="sqlite:///:memory:", SQLITE_FALLBACK_URL="sqlite:///:memory:",
-    COOKIE_SECURE="false", DEV_MODE="false", SECRET_KEY=uuid4().hex,
+    POSTGRES_URL="",
+    DATABASE_URL="sqlite:///:memory:",
+    SQLITE_FALLBACK_URL="sqlite:///:memory:",
+    CORS_ORIGINS="http://localhost:5173,http://127.0.0.1:5173",
+    COOKIE_SECURE="false",
+    DEV_MODE="false",
+    SECRET_KEY=uuid4().hex,
 )
 
 from app.config import get_settings
@@ -32,8 +37,12 @@ def isolated_url(tmp_path, monkeypatch, request):
         if not explicit:
             pytest.fail("PostgreSQL tests require an explicit --disposable-postgres URL")
         target = make_url(explicit)
-        if (target.drivername != "postgresql+psycopg" or target.database != "plantguard_test"
-                or target.host not in {"localhost", "127.0.0.1", "::1"} or target.query):
+        if (
+            target.drivername != "postgresql+psycopg"
+            or target.database != "plantguard_test"
+            or target.host not in {"localhost", "127.0.0.1", "::1"}
+            or target.query
+        ):
             pytest.fail("Expected a local postgresql+psycopg plantguard_test URL without query options")
         schema = "test_" + uuid4().hex
         admin = create_engine(target)
@@ -69,9 +78,7 @@ def client(isolated_url):
     refresh_vector_mode(engine)
     Base.metadata.create_all(bind=engine)
 
-    TestingSessionLocal = sessionmaker(
-        bind=engine, autoflush=False, autocommit=False, expire_on_commit=False
-    )
+    TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
 
     db = TestingSessionLocal()
     try:
@@ -87,8 +94,10 @@ def client(isolated_url):
             s.close()
 
     app.dependency_overrides[get_db] = override_get_db
-    with TestClient(app) as tc:
-        yield tc
-    app.dependency_overrides.clear()
-    engine.dispose()
-    get_settings.cache_clear()
+    try:
+        with TestClient(app) as tc:
+            yield tc
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        engine.dispose()
+        get_settings.cache_clear()
