@@ -61,3 +61,10 @@ def register_exception_handlers(app: FastAPI) -> None:
             status_code=exc.status_code,
             content={"code": code_map.get(exc.status_code, "http_error"), "message": detail},
         )
+
+    @app.exception_handler(Exception)
+    async def handle_unexpected_error(_request: Request, _exc: Exception) -> JSONResponse:
+        return JSONResponse(
+            status_code=500,
+            content={"code": "internal_error", "message": "An unexpected error occurred."},
+        )

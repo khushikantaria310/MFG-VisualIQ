@@ -1,6 +1,8 @@
 import os
+import secrets
 from functools import lru_cache
 from pathlib import Path
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _IS_VERCEL = os.environ.get("VERCEL") == "1"
@@ -21,12 +23,10 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    DATABASE_URL: str = (
-        os.environ.get("POSTGRES_URL")
-        or os.environ.get("DATABASE_URL")
-        or ("sqlite:////tmp/cmms_dev.db" if _IS_VERCEL else "sqlite:///./cmms_dev.db")
-    )
-    SECRET_KEY: str = "dev-cmms-secret-key-change-in-production"
+    POSTGRES_URL: str | None = None
+    DATABASE_URL: str | None = None
+    SQLITE_FALLBACK_URL: str = "sqlite:///./mfg_visualiq.db"
+    SECRET_KEY: str = Field(default_factory=lambda: secrets.token_urlsafe(48), min_length=1)
     STORAGE_DIR: str = "/tmp/storage" if _IS_VERCEL else "./storage"
     ALLOW_PUBLIC_SIGNUP: bool = False
     COOKIE_SECURE: bool = _IS_VERCEL
@@ -35,22 +35,23 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
     AUTH_COOKIE_NAME: str = "cmms_session"
     REFRESH_COOKIE_NAME: str = "cmms_refresh"
-    DEV_MODE: bool = True
+    DEV_MODE: bool = False
+
+    @field_validator("SQLITE_FALLBACK_URL")
+    @classmethod
+    def validate_fallback(cls, value: str) -> str:
+        if not value.startswith("sqlite:///"):
+            raise ValueError("SQLITE_FALLBACK_URL must be a SQLite URL")
+        return value
 
     @property
     def normalized_database_url(self) -> str:
-        return normalize_database_url(self.DATABASE_URL)
+        return normalize_database_url(self.POSTGRES_URL or self.DATABASE_URL or self.SQLITE_FALLBACK_URL)
 
     @property
     def cors_origin_list(self) -> list[str]:
-        origins = [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
-        for env_key in ("VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL"):
-            host = os.environ.get(env_key)
-            if host:
-                origin = f"https://{host}"
-                if origin not in origins:
-                    origins.append(origin)
-        return origins
+        allowed = {"http://localhost:5173", "http://127.0.0.1:5173"}
+        return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip() in allowed]
 
     @property
     def storage_path(self) -> Path:

@@ -74,10 +74,10 @@ def upgrade() -> None:
         batch_op.create_index("ix_audit_log_plant_id", ["plant_id"], unique=False)
 
     if is_pg and has_pgvector:
-        from pgvector.sqlalchemy import Vector
+        from app.models.types import vector_type
         from sqlalchemy.dialects.postgresql import TSVECTOR
 
-        embedding_col_type = Vector(768)
+        embedding_col_type = vector_type(768)
         tsv_col_type = TSVECTOR()
     elif is_pg:
         from sqlalchemy.dialects.postgresql import TSVECTOR

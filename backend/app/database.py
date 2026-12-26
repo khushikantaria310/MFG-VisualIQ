@@ -55,15 +55,7 @@ def refresh_vector_mode(eng=None) -> str:
 
 def log_database_mode(eng=None) -> str:
     mode = refresh_vector_mode(eng)
-    if mode == "pgvector":
-        logger.info("Database mode: PostgreSQL + pgvector (HNSW vector + tsvector GIN + RRF)")
-    elif mode == "postgres_numpy":
-        logger.info(
-            "Database mode: PostgreSQL without pgvector "
-            "(JSON embeddings + NumPy cosine + tsvector GIN + RRF)"
-        )
-    else:
-        logger.info("Database mode: SQLite fallback (JSON embeddings + NumPy cosine + lexical RRF)")
+    logger.info("Database compatibility mode: %s", mode)
     return mode
 
 
@@ -83,7 +75,6 @@ def _create_engine(url: str):
 
 settings = get_settings()
 engine = _create_engine(settings.normalized_database_url)
-refresh_vector_mode(engine)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
 
 

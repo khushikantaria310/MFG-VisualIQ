@@ -1,13 +1,13 @@
 import asyncio
 from contextlib import asynccontextmanager
 import os
-import threading
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
+from sqlalchemy.orm import Session
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select, text
 
 from app.config import get_settings
-from app.database import SessionLocal, engine, get_vector_mode, log_database_mode
+from app.database import SessionLocal, engine, get_db, get_vector_mode, log_database_mode
 from app.errors import register_exception_handlers
 from app.models import Plan
 from app.routers import (
@@ -28,32 +28,17 @@ from app.seed import seed_database
 from app.ws_manager import ws_manager
 
 settings = get_settings()
-_INIT_LOCK = threading.Lock()
-_INITIALIZED = False
-
-
-def ensure_db_initialized() -> None:
-    global _INITIALIZED
-    if _INITIALIZED or os.environ.get("PYTEST_CURRENT_TEST"):
-        return
-    with _INIT_LOCK:
-        if _INITIALIZED:
-            return
-        db = SessionLocal()
-        try:
-            if db.scalar(select(Plan.id).limit(1)) is None:
-                seed_database(db)
-        finally:
-            db.close()
-        _INITIALIZED = True
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    ensure_db_initialized()
     ws_manager.set_loop(asyncio.get_running_loop())
     if not os.environ.get("PYTEST_CURRENT_TEST"):
         log_database_mode(engine)
+        # Alembic owns the schema. Populate an empty catalog only after migration.
+        with SessionLocal() as db:
+            if db.scalar(select(Plan.id).limit(1)) is None:
+                seed_database(db)
         start_scheduler()
     try:
         yield
@@ -64,11 +49,6 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="CMMS Admin API", version="1.0.0", lifespan=lifespan)
 
-
-@app.middleware("http")
-async def _init_db_middleware(request, call_next):
-    ensure_db_initialized()
-    return await call_next(request)
 
 app.add_middleware(
     CORSMiddleware,
@@ -93,11 +73,11 @@ app.include_router(telemetry.router, prefix="/api/v1")
 
 
 @app.get("/api/v1/health")
-def health_check():
-    ensure_db_initialized()
-    db = SessionLocal()
-    try:
-        db.execute(text("SELECT 1"))
-    finally:
-        db.close()
-    return {"status": "ok", "vector_mode": get_vector_mode()}
+def health_check(db: Session = Depends(get_db)):
+    db.execute(text("SELECT 1"))
+    return {
+        "status": "ok",
+        "version": app.version,
+        "database": db.get_bind().dialect.name,
+        "vector_mode": get_vector_mode(),
+    }
