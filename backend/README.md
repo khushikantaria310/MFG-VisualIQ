@@ -1,4 +1,4 @@
-﻿# MFG VisualIQ backend · S1 and S3
+﻿# MFG VisualIQ backend · S1, S2 and S3
 
 Run these commands in Windows PowerShell from the repository root. Python 3.12+ is required. Docker, AI services and cloud keys are unnecessary.
 
@@ -56,7 +56,7 @@ Swagger UI is at /docs. Health executes SELECT 1 and returns status, app version
 ## Architecture and interfaces
 
 - FastAPI mounts routers under /api/v1. The CMMS Admin API title, @plantguard.io demo domain, cmms_session and cmms_refresh names remain compatible. Security supports HttpOnly JWT cookies, bearer access, rate limiting and admin, plant_admin, technician and approver roles. Credentialed browser origins are limited to localhost and 127.0.0.1 on port 5173.
-- SQLAlchemy models are re-exported by app.models. Domain modules share Base and use type-only imports for cross-module relationships. Revisions 0001 through 0003 retain their original IDs and links. Revision 0003 checks server vector availability and may require CREATE EXTENSION privileges. When vector is available, the migration and ORM call vector_type. This uses the optional pgvector adapter when installed and otherwise emits native VECTOR(768) through SQLAlchemy. This avoids an unavailable Python import while retaining the HNSW index. The original JSON branch remains for servers without vector. S1 verified PostgreSQL with JSON fallback. The S3 host run is pending.
+- SQLAlchemy models are re-exported by app.models. Domain modules share Base and use type-only imports for cross-module relationships. Revisions 0001 through 0003 retain their original IDs and links. Revision 0003 checks server vector availability and may require CREATE EXTENSION privileges. When vector is available, the migration and ORM call vector_type. This uses the optional pgvector adapter when installed and otherwise emits native VECTOR(768) through SQLAlchemy. This avoids an unavailable Python import while retaining the HNSW index. The original JSON branch remains for servers without vector. S1 and S3 verified PostgreSQL with JSON fallback.
 - app.main drops the AI router mount and Ollama startup probe. No request middleware creates tables. The scheduler runs catch-up, escalation and replay. WebSocket /api/v1/ws/live broadcasts objects with type and payload. Rate limits, sockets and uploaded replay buffers are single-process. Use a single worker. Telemetry, fault injection and fast-forward are simulated. There is no connection to live industrial controls.
 - app.routers.workspaces retains /approver and /technician routes. Its ai_status import became the fixed admin-only /api/v1/ai/status response. The rag_hook import became app.work_orders.hooks. auto_embed_closed_work_order, summarize_part_history and summarize_repair_compliance return None. Human QA notes remain visible.
 - app.routers.documents replaces both rag_service ingestion paths with app.documents.hooks.on_document_uploaded for plant, asset type and asset uploads. Validation, quotas, metadata, local storage and download remain active. Documents stay pending. app.seed omits synthetic knowledge files and ingest_document_sync. AI settings, provider clients, retrieval and AI chat are deferred. Legacy vector_mode values do not imply NumPy or search is installed.
@@ -71,38 +71,65 @@ $env:TEST_USE_POSTGRES = '0'
 & $py -m pip check
 ~~~
 
-The 36 S1 cases include 14 active original tests. Two role/quota cases now exercise the revised access contract. S2 and S3 add 23 cases. tests/deferred_khushi preserves the Ollama startup test and both Phase E tests outside normal collection. tests/test_s1_foundation.py adds S1 regressions. The workflow test also checks nullable summaries and QA notes. Starlette may warn about the approved httpx TestClient dependency.
+The 36 S1 cases include 14 active original tests. Two role/quota cases now exercise the revised access contract. The merged S1 and S3 baseline has 59 cases. Full S2 adds 21 cases. tests/deferred_khushi preserves the Ollama startup test and both Phase E tests outside normal collection. tests/test_s1_foundation.py adds S1 regressions. The workflow test also checks nullable summaries and QA notes. Starlette may warn about the approved httpx TestClient dependency.
 
 SQLite tests use temporary files and a test-only signing key. They override inherited database URLs before importing the app. Only isolated fixtures use create_all. The PostgreSQL test fixture requires TEST_USE_POSTGRES=1 and the exact password-free --disposable-postgres URL supplied by the verifier. It checks server identity before creating a unique schema for each test. Cleanup drops only that generated schema. Production database settings remain configurable.
 
-## Upgrade the populated S1 database on Windows
+## S2 role and plant access
 
-Run **only this verifier** from the repository root for the authorized PostgreSQL 17.12 instance. The old S1 script expects empty databases. Keep other writers idle during backup, verification and upgrade. No service changes are required.
+Org means all authorized plants in the current organization. Own means the signed-in user's assigned plant. Catalog documents include type and part documents shared within the organization. Plant admins can read the organization catalog, with installed asset counts limited to their plant. Asset tags are unique across the organization. Check-tag reports only the normalized input and availability. An excluded asset must itself be accessible.
+
+| Endpoint group under /api/v1 | admin | plant_admin | technician | approver |
+| --- | --- | --- | --- | --- |
+| Auth sessions, refresh, password changes | Yes | Yes | Yes | Yes |
+| Users, password reset and activation | Org | Own technicians and approvers | Deny | Deny |
+| Plans and organization settings | Yes | Deny | Deny | Deny |
+| Plants and overview | Org | Own reads | Own overview | Own overview |
+| Asset types, models, labels and metrics | Org | Org reads | Deny | Deny |
+| Assets and components | Org | Own | Own | Own |
+| Asset writes and check-tag | Org | Own | Deny | Deny |
+| Rule management | Org | Own | Deny | Deny |
+| Dashboard | Org | Own | Own | Own |
+| Audit log and command center | Org | Own | Deny | Deny |
+| Telemetry reads and fast-forward | Org | Own | Own | Own |
+| Telemetry step and fault injection | Org | Own | Own | Deny |
+| Telemetry upload | Org | Own | Deny | Deny |
+| Alerts, raise work order and dismiss | Org | Own | Own | Own |
+| /approver/* | Deny | Deny | Deny | Own |
+| /technician/* | Deny | Deny | Own | Deny |
+| Document lists and downloads | Org | Own + catalog | Own + catalog | Own + catalog |
+| Document upload and deletion | Org | Own plant and asset only | Deny | Deny |
+| Linked work-order evidence download | Org | Own | Own | Own |
+| AI status | Yes | Deny | Deny | Deny |
+| Live WebSocket events | Org | Own | Own | Own |
+
+Use app.security.get_current_user for session identity and require_roles, require_manager, require_admin or require_any_role for protected routes. These dependencies enforce active accounts, supported roles, assignment validity and the password-change gate. Public signup after initial admin provisioning creates only inactive technicians when enabled. Role checks use the current database account.
+
+- **Khushi** Apply resolve_scoped_plant_id before counting, sorting or paginating. Resolve item IDs inside the user's organization first, then apply enforce_plant_scope. Use scoped_asset for asset IDs and app.scope.visible_documents for inherited plant, machine and catalog documents. Validate parent links for knowledge and trace records independently of client IDs.
+- **Pragathi** Use GET /api/v1/auth/me for role and plant_id. Omit plant_id to use the default scope. Show only permitted actions. A missing assignment or another plant returns HTTP 403 with `{"code":"forbidden_plant","message":"You do not have permission to access another plant."}`. Missing authentication returns 401, denied roles return 403 forbidden and inaccessible foreign items return 404. Invalid user assignments return 422 validation_error. An admin can repair missing assignments.
+- Audit views exclude unassigned activity for scoped users. Fast-forward processes only eligible work-order IDs. The separate scheduled tick still handles all tenants. Live events retain the type and payload envelope. Connections are rechecked before delivery and plant users receive no events without a plant.
+
+## Verify S2 on Windows
+
+Use this command from the repository root for the existing 0005 database. The earlier S1 and S3 scripts target previous milestones and their write paths are inappropriate for S2.
 
 ~~~powershell
-powershell.exe -NoProfile -File .\backend\scripts\verify_s3.ps1
+powershell.exe -NoProfile -File .\backend\scripts\verify_s2.ps1
 ~~~
 
-The script requires Windows PowerShell 5.1, the backend virtual environment, permission to inspect listeners and PostgreSQL 17 tools in Program Files. Enter the password at the masked prompt. The process removes its owner-only PGPASSFILE in a finally block. It checks postgres at 127.0.0.1 port 5433, the data directory D:\ganesh_project\postgres_visualiq, the populated mfg_visualiq inventory and an empty plantguard_test. It accepts the documented S1 demo counts with either three or four users. Unexpected records need review.
+Use the masked prompt. The script requires Windows PowerShell 5.1, listener inspection and the backend virtual environment. It restricts its temporary PGPASSFILE to the current account and removes it on exit. The only supported host is PostgreSQL 17.12 at 127.0.0.1 port 5433, role postgres, data directory D:\ganesh_project\postgres_visualiq.
 
-The verifier creates an owner-only custom dump in %LOCALAPPDATA%\VisualIQ\Backups and prints the path. Use only a dump marked PASS verified archive. Validation checks the catalog, reads the archive through pg_restore without connecting and prints a SHA-256 digest. No restore is attempted. Protect the backup as private data.
+The verifier reads the revision and compares server-side fingerprints for all 17 tables in mfg_visualiq before and after testing. Keep other writers idle so the comparison is meaningful. It neither migrates nor seeds development. Both test URL variables target plantguard_test. The test database must have no user objects or extra schemas. The fixture creates and removes unique schemas, and the wrapper checks cleanup even after a test failure. If unexpected objects remain, inspect them before retrying. The verifier performs no database reset.
 
-The full suite runs first in temporary schemas on plantguard_test and the script verifies cleanup. Review the pending revisions and backup result before typing **UPGRADE mfg_visualiq**. This authorizes forward migrations, two base/demo seed cycles and an HTTP run with simulated activity. The script compares pre-existing S1 fields by ID, checks seed duplicates and fingerprints, then tests discovery and all reads with short-lived in-memory bearer tokens. It uses free port 8000 or 8001 and shuts down its own server. Keep the sanitized output. On failure inspect the reported stage and retain the backup. Reruns from 0003, 0004 or 0005 skip applied migrations. Never reset or downgrade this database.
+The HTTP test uses isolated fixture data, a loopback socket and the real application routes with the background scheduler disabled. The wrapper chooses free port 8000 or 8001 and leaves existing processes alone. For an offline check from backend with 8001 free, run `& $py -I -B scripts/verify_s2.py --sqlite`. Regular pytest uses an ephemeral port by default.
 
-- 0004 assigns a missing non-admin plant only for a unique MAIN in the same organization. Review unresolved IDs with an administrator. Access stays denied until assigned. Downgrade retains assignments because their origin cannot be recovered.
-- 0005 adds assets.is_demo and rated_specs, asset_types.geometry_is_illustrative and type_parts.function, material and notes. Downgrade discards these fields. Exercise rollback only on disposable data. Revisions 0001 through 0003 are unchanged.
+No schema change is needed. Revision 0004 backfilled only unambiguous MAIN assignments. Revision 0005 remains the single head. The S1 and S3 host verification used the PostgreSQL JSON fallback. Native pgvector is optional. S2 excludes new work-order aliases, dashboard features, knowledge processing and frontend changes.
 
-For an independent SQLite smoke run from backend, leave port 8001 free. This uses a temporary directory and isolated settings.
-
-~~~powershell
-& $py -I -B scripts/verify_s3.py --sqlite
-~~~
-
-## S3 asset reads and partial S2 scope
+## S3 asset reads
 
 Sign in through POST /api/v1/auth/login with your email and password. Retain the HttpOnly cmms_session cookie with credentials enabled or present a valid Bearer access token. Complete any required change through POST /api/v1/auth/change-password. The seeded plant_admin account plantadmin@plantguard.io starts on MAIN with a random password. An admin can issue a temporary password via POST /api/v1/users/{user_id}/reset-password and deliver it privately. Never log credentials or session headers.
 
-All four roles can use these GET paths relative to /api/v1. Admin sees the current organization. Plant admins, technicians and approvers default to their assigned plant. A different requested plant or missing assignment returns 403. Missing authentication returns 401. Unknown or foreign-organization asset IDs and unknown components return 404. Invalid query values such as page zero return 422. A malformed hierarchy produces a generic 500. Asset changes, tag checks and user management remain admin-only. Full S2 management permissions and the complete route permission matrix are deferred.
+All four roles can use these GET paths relative to /api/v1. Admin sees the current organization. Plant admins, technicians and approvers default to their assigned plant. A different requested plant or missing assignment returns 403. Missing authentication returns 401. Unknown or foreign-organization asset IDs and unknown components return 404. Invalid query values such as page zero return 422. A malformed hierarchy produces a generic 500. S2 extends scoped asset changes, tag checks and limited user management to plant admins.
 
 | Path | Result |
 | --- | --- |
