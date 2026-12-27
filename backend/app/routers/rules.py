@@ -106,6 +106,11 @@ def _rule_to_out(db: Session, rule: Rule) -> RuleOut:
     ).all()
     # ensure rule.conditions has fresh objects for sentence builder
     rule.conditions = list(conditions)
+    return serialize_rule(rule, asset, part, metrics_by_key)
+
+
+def serialize_rule(rule: Rule, asset: Asset, part: TypePart | None, metrics_by_key: dict[str, TypeMetric]) -> RuleOut:
+    conditions = rule.conditions
     sentence = build_rule_sentence(rule, asset, part, metrics_by_key)
     return RuleOut(
         id=rule.id,

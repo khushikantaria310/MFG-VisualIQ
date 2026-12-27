@@ -78,7 +78,6 @@ class UserUpdateRequest(BaseModel):
     role: UserRole | None = None
     plant_id: int | None = None
 
-
     @model_validator(mode="after")
     def validate_assignment(self):
         if self.role not in (None, "admin") and "plant_id" in self.model_fields_set and self.plant_id is None:
@@ -162,15 +161,40 @@ class TypePartIn(BaseModel):
     explode_vector: list[float] = Field(default_factory=lambda: [0.0, 0.0, 0.0], min_length=3, max_length=3)
 
 
-class TypePartOut(BaseModel):
+class ComponentOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    asset_type_id: int
     component_id: str
     label: str
     parent_component_id: str | None
-    explode_vector: list[float] = Field(default_factory=lambda: [0.0, 0.0, 0.0])
+    explode_vector: list[float] = Field(min_length=3, max_length=3)
+    function: str | None
+    material: str | None
+    notes: str | None
+
+
+class TypePartOut(ComponentOut):
+    asset_type_id: int
+
+
+class ComponentTreeNode(ComponentOut):
+    children: list["ComponentTreeNode"]
+
+
+class ComponentListOut(BaseModel):
+    asset_id: int
+    model_key: str
+    is_demo: bool
+    geometry_is_illustrative: bool
+    items: list[ComponentOut]
+    tree: list[ComponentTreeNode]
+
+
+class AssetError(BaseModel):
+    code: str
+    message: str
+    fields: dict[str, str] | None = None
 
 
 class TypePartUpdate(BaseModel):
@@ -292,6 +316,12 @@ class AssetOut(BaseModel):
     plant_id: int
     plant_name: str
     plant_code: str
+    model_url: str | None
+    is_demo: bool
+    geometry_is_illustrative: bool
+    manufacturer: str | None
+    model: str | None
+    location: str | None
     name: str
     tag: str
     serial_no: str | None
@@ -362,12 +392,31 @@ class RuleOut(BaseModel):
     summary_sentence: str
 
 
+class AssetPage(BaseModel):
+    items: list[AssetOut]
+    total: int
+    page: int
+    page_size: int
+
+
+class ComponentDetailOut(ComponentOut):
+    asset_id: int
+    asset_name: str
+    asset_tag: str
+    model_key: str
+    is_demo: bool
+    geometry_is_illustrative: bool
+    rules: list[RuleOut]
+    documents: list[DocumentOut]
+
+
 class AssetDetailOut(AssetOut):
+    rated_specs: dict | None
     parts: list[TypePartOut]
     metrics: list[TypeMetricOut]
     documents: list[DocumentOut]
-    machine_documents: list[DocumentOut] = Field(default_factory=list)
-    plant_documents: list[DocumentOut] = Field(default_factory=list)
+    machine_documents: list[DocumentOut]
+    plant_documents: list[DocumentOut]
     rules: list[RuleOut]
 
 

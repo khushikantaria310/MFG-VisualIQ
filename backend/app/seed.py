@@ -47,6 +47,19 @@ SEED_PLANS = [
 ]
 
 
+def _seed_type(db: Session, org_id: int, manifest: dict) -> AssetType | None:
+    # Custom types can reuse a model. Never pick an arbitrary sibling.
+    candidates = db.scalars(select(AssetType).where(
+        AssetType.org_id == org_id, AssetType.model_key == manifest["model_key"]
+    )).all()
+    if len(candidates) <= 1:
+        return candidates[0] if candidates else None
+    for candidate in candidates:
+        if candidate.code == manifest["code"]:
+            return candidate
+    raise ValueError("Multiple asset types share a demo model without its canonical code.")
+
+
 def seed_database(db: Session) -> None:
     plans_by_name: dict[str, Plan] = {}
     for p_data in SEED_PLANS:
@@ -81,12 +94,7 @@ def seed_database(db: Session) -> None:
         db.flush()
 
     for manifest in load_all_manifests():
-        existing_type = db.scalar(
-            select(AssetType).where(
-                AssetType.org_id == org.id,
-                AssetType.model_key == manifest["model_key"],
-            )
-        )
+        existing_type = _seed_type(db, org.id, manifest)
         if existing_type is None:
             asset_type = AssetType(
                 org_id=org.id,
@@ -104,10 +112,10 @@ def seed_database(db: Session) -> None:
             db.flush()
         else:
             asset_type = existing_type
-            asset_type.source_type = manifest.get("source_type", asset_type.source_type)
-            if manifest.get("model_url") is not None:
-                asset_type.model_url = manifest.get("model_url")
-            asset_type.manifest_json = manifest
+            if asset_type.manifest_json is None:
+                asset_type.manifest_json = manifest
+            if asset_type.model_url is None and manifest.get("model_url"):
+                asset_type.model_url = manifest["model_url"]
 
         existing_parts_by_id = {
             p.component_id: p
@@ -128,8 +136,6 @@ def seed_database(db: Session) -> None:
                         explode_vector=ev,
                     )
                 )
-            elif not existing_part.explode_vector or existing_part.explode_vector == [0.0, 0.0, 0.0]:
-                existing_part.explode_vector = ev
 
         existing_metric_keys = {
             m.key
@@ -161,7 +167,7 @@ def seed_demo_data(db: Session) -> None:
 
     # Ensure Professional plan so demo assets & users fit comfortably
     pro = db.scalar(select(Plan).where(Plan.name == "Professional"))
-    if pro is not None and org.plan_id != pro.id:
+    if pro is not None and org.plan_id != pro.id and not db.scalar(select(Asset.id).where(Asset.org_id == org.id).limit(1)):
         org.plan_id = pro.id
 
     main_plant = db.scalar(select(Plant).where(Plant.org_id == org.id, Plant.code == "MAIN"))
@@ -186,14 +192,6 @@ def seed_demo_data(db: Session) -> None:
         ("tech@plantguard.io", "Rohan Technician", "technician", main_plant.id, "Tech123!"),
     ]
     for email, name, role, pid, pw in demo_users:
-        legacy_email = email.replace("@plantguard.io", "@plantguard.local")
-        legacy = db.scalar(select(User).where(User.email == legacy_email))
-        if role != "plant_admin" and legacy is not None and legacy.org_id == org.id and db.scalar(select(User).where(User.email == email)) is None:
-            legacy.email = email
-            legacy.password_hash = hash_password(pw)
-            legacy.must_change_password = False
-            legacy.is_active = True
-            continue
         if db.scalar(select(User).where(User.email == email)) is None:
             db.add(
                 User(
@@ -209,10 +207,7 @@ def seed_demo_data(db: Session) -> None:
             )
     db.flush()
 
-    types_by_key = {
-        at.model_key: at
-        for at in db.scalars(select(AssetType).where(AssetType.org_id == org.id)).all()
-    }
+    types_by_key = {m["model_key"]: _seed_type(db, org.id, m) for m in load_all_manifests()}
 
     demo_assets = [
         (
@@ -260,6 +255,14 @@ def seed_demo_data(db: Session) -> None:
             )
             db.add(existing)
             db.flush()
+        # A matching tag alone does not establish provenance for an operator-created asset.
+        if existing.asset_type_id != at.id or (
+            not existing.is_demo and existing.serial_no != serial and existing.notes != notes
+        ):
+            continue
+        existing.is_demo = True
+        if mkey == "nis_50_32_160" and existing.rated_specs is None:
+            existing.rated_specs = {"motor_power_kw": 0.55}
         assets_by_tag[tag] = existing
 
     def _ensure_rule(

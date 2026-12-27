@@ -39,13 +39,14 @@ def test_non_admin_gets_403_on_admin_endpoints(client: TestClient):
         json={"current_password": "TempPassword1!", "new_password": "RealPassword1!"},
     )
 
+    assert client.get("/api/v1/assets").status_code == 200
     for method, path in [
         ("GET", "/api/v1/users"),
         ("GET", "/api/v1/plans"),
         ("GET", "/api/v1/organization"),
         ("GET", "/api/v1/plants"),
         ("GET", "/api/v1/asset-types"),
-        ("GET", "/api/v1/assets"),
+        ("GET", "/api/v1/assets/check-tag?tag=PROBE"),
         ("GET", "/api/v1/rules"),
         ("GET", "/api/v1/audit-log"),
         ("GET", "/api/v1/dashboard"),
