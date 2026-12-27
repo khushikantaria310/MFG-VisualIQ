@@ -54,9 +54,9 @@ $env:TEST_USE_POSTGRES = '0'
 - **SQLite** 80 collected and 80 passed. Of the 59 baseline cases, 57 are unchanged. The technician dashboard expectation and Plant Admin branch of the S3 authorization matrix now reflect S2. The three AI tests remain deferred. The new 21 cases exercise two organizations and three plants. They check every matrix group, anonymous and missing-assignment requests across business routes, rejected transfers and promotions, invalid parent links, scoped lists and counts, bulk operations and WebSocket delivery. Denied mutation groups compare database, storage and replay-buffer fingerprints.
 - **HTTP** Uvicorn on loopback port 8001 passed with isolated SQLite data, real login and refresh for all roles, logout, S3 reads, scoped user and asset operations, denial checks, health HTTP 200, Swagger and OpenAPI. The smoke test uses dependency overrides and disables scheduler startup.
 - **Checks** Ruff and pip check passed. One existing Starlette TestClient deprecation warning remains. The single Alembic head is 0005_asset_component_metadata. Disposable migration and seed-idempotence tests passed. The published S3 subset still matches FastAPI.
-- **PostgreSQL** BLOCKED. The sandbox could not reach the authorized listener on 127.0.0.1 port 5433. The earlier 59-case PostgreSQL result belongs to S1 and S3. The S2 wrapper parsed successfully and a synthetic failure verified credential escaping, private ACLs and cleanup. The isolated verifier passed offline with SQLite. Live PostgreSQL identity, data preservation, schema cleanup, tests and HTTP evidence remain outstanding.
+- **PostgreSQL** PASS. The user confirmed successful S2 host verification with all 80/80 tests passing.
 
-From the repository root, run the host check in Windows PowerShell.
+To reproduce the host check, run this command from the repository root in Windows PowerShell.
 
 ~~~powershell
 powershell.exe -NoProfile -File .\backend\scripts\verify_s2.ps1
@@ -70,7 +70,7 @@ Khushi can reuse the security dependencies for knowledge, retrieval and trace ro
 
 ## Acceptance checklist
 
-PASS reflects the local implementation and verified SQLite scope. The separate PostgreSQL gate requires host evidence.
+All 40 technical checks passed. SQLite and PostgreSQL each passed 80/80 tests.
 
 | Check | Result |
 | --- | --- |
@@ -105,7 +105,7 @@ PASS reflects the local implementation and verified SQLite scope. The separate P
 | Existing 59-test baseline preserved. | PASS |
 | All new S2 tests pass. | PASS |
 | SQLite verification passes. | PASS |
-| PostgreSQL verification passes. | BLOCKED |
+| PostgreSQL verification passes. | PASS |
 | Ruff clean. | PASS |
 | pip check clean. | PASS |
 | Existing migration history preserved. | PASS |
