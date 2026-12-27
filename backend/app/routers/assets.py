@@ -35,12 +35,12 @@ from app.schemas import (
     TypeMetricOut,
     TypePartOut,
 )
-from app.security import require_admin, require_roles, resolve_scoped_plant_id
+from app.security import require_manager, require_any_role, resolve_scoped_plant_id, enforce_plant_scope, scoped_asset
 
 router = APIRouter(prefix="/assets", tags=["assets"])
 
 
-require_reader = require_roles("admin", "plant_admin", "technician", "approver")
+
 # Advertise both transports. get_current_user remains the verifier for either.
 auth_schemes = [
     Depends(APIKeyCookie(name=get_settings().AUTH_COOKIE_NAME, auto_error=False)),
@@ -60,19 +60,10 @@ def _assets(org_id: int):
     )
 
 
-def _scoped_asset(asset_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_reader)) -> Asset:
-    asset = db.scalar(
-        select(Asset).where(
-            Asset.id == asset_id,
-            Asset.org_id == current_user.org_id,
-            Asset.plant.has(Plant.org_id == current_user.org_id),
-            Asset.asset_type.has(AssetType.org_id == current_user.org_id),
-        )
-    )
-    if asset is None:
-        raise ApiException(status_code=404, code="not_found", message="Asset not found.")
-    resolve_scoped_plant_id(asset.plant_id, current_user)
-    return asset
+def _scoped_asset(
+    asset_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_any_role)
+) -> Asset:
+    return scoped_asset(db, current_user, asset_id)
 
 
 def _rule_filter():
@@ -202,19 +193,21 @@ def _asset_to_detail(db: Session, asset: Asset) -> AssetDetailOut:
     )
 
 
-@router.get("/check-tag")
+@router.get("/check-tag", dependencies=[Depends(resolve_scoped_plant_id)])
 def check_asset_tag(
     tag: str = Query(min_length=1),
     exclude_id: int | None = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_manager),
 ):
     normalized = tag.strip().upper()
     stmt = select(Asset).where(Asset.org_id == current_user.org_id, Asset.tag == normalized)
     if exclude_id is not None:
+        scoped_asset(db, current_user, exclude_id)
         stmt = stmt.where(Asset.id != exclude_id)
-    existing = db.scalar(stmt)
-    return {"available": existing is None, "tag": normalized}
+    # Tags are organization-unique. Never load or return the conflicting asset.
+    taken = db.scalar(select(stmt.exists()))
+    return {"available": not taken, "tag": normalized}
 
 
 @router.get("", response_model=AssetPage, dependencies=auth_schemes, responses=read_errors)
@@ -228,7 +221,7 @@ def list_assets(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_reader),
+    current_user: User = Depends(require_any_role),
 ):
     stmt = _assets(current_user.org_id)
     if model_key is not None:
@@ -267,8 +260,9 @@ def list_assets(
 def create_asset(
     body: AssetCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_manager),
 ) -> AssetDetailOut:
+    enforce_plant_scope(current_user, body.plant_id)
     check_asset_quota(db, current_user.org_id)
 
     at = db.scalar(select(AssetType).where(AssetType.id == body.asset_type_id, AssetType.org_id == current_user.org_id))
@@ -315,6 +309,7 @@ def create_asset(
         db,
         org_id=current_user.org_id,
         user_id=current_user.id,
+        plant_id=asset.plant_id,
         action="create",
         entity="asset",
         entity_id=asset.id,
@@ -378,13 +373,12 @@ def update_asset(
     asset_id: int,
     body: AssetUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_manager),
 ) -> AssetDetailOut:
-    asset = db.scalar(select(Asset).where(Asset.id == asset_id, Asset.org_id == current_user.org_id))
-    if asset is None:
-        raise ApiException(status_code=404, code="not_found", message="Asset not found.")
+    asset = scoped_asset(db, current_user, asset_id)
 
     if body.plant_id is not None:
+        enforce_plant_scope(current_user, body.plant_id)
         plant = db.scalar(select(Plant).where(Plant.id == body.plant_id, Plant.org_id == current_user.org_id))
         if plant is None or not plant.is_active:
             raise ApiException(
@@ -426,6 +420,7 @@ def update_asset(
         db,
         org_id=current_user.org_id,
         user_id=current_user.id,
+        plant_id=asset.plant_id,
         action="update",
         entity="asset",
         entity_id=asset.id,
@@ -440,17 +435,16 @@ def update_asset(
 def deactivate_asset(
     asset_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_manager),
 ) -> AssetDetailOut:
-    asset = db.scalar(select(Asset).where(Asset.id == asset_id, Asset.org_id == current_user.org_id))
-    if asset is None:
-        raise ApiException(status_code=404, code="not_found", message="Asset not found.")
+    asset = scoped_asset(db, current_user, asset_id)
 
     asset.status = "inactive"
     write_audit(
         db,
         org_id=current_user.org_id,
         user_id=current_user.id,
+        plant_id=asset.plant_id,
         action="deactivate",
         entity="asset",
         entity_id=asset.id,
@@ -465,11 +459,9 @@ def deactivate_asset(
 def reactivate_asset(
     asset_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_manager),
 ) -> AssetDetailOut:
-    asset = db.scalar(select(Asset).where(Asset.id == asset_id, Asset.org_id == current_user.org_id))
-    if asset is None:
-        raise ApiException(status_code=404, code="not_found", message="Asset not found.")
+    asset = scoped_asset(db, current_user, asset_id)
 
     if asset.status != "active":
         check_asset_quota(db, current_user.org_id)
@@ -479,6 +471,7 @@ def reactivate_asset(
         db,
         org_id=current_user.org_id,
         user_id=current_user.id,
+        plant_id=asset.plant_id,
         action="reactivate",
         entity="asset",
         entity_id=asset.id,

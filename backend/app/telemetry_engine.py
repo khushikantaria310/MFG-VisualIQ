@@ -6,6 +6,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.scope import valid_rule
 from app.audit import write_audit
 from app.models import (
     Alert,
@@ -219,7 +220,7 @@ def evaluate_rules_for_asset(
 ) -> dict[str, list]:
     rules = db.scalars(
         select(Rule)
-        .where(Rule.asset_id == asset.id, Rule.is_enabled.is_(True))
+        .where(valid_rule(), Rule.org_id == asset.org_id, Rule.asset_id == asset.id, Rule.is_enabled.is_(True))
         .order_by(Rule.id.asc())
     ).all()
 
@@ -233,7 +234,7 @@ def evaluate_rules_for_asset(
             User.org_id == asset.org_id,
             User.role == "technician",
             User.is_active.is_(True),
-            (User.plant_id == asset.plant_id) | User.plant_id.is_(None),
+            User.plant_id == asset.plant_id,
         )
         .order_by(User.id.asc())
     )
@@ -453,13 +454,16 @@ def step_asset_telemetry(
     return point, outcome
 
 
-def run_escalation_tick(db: Session, now: datetime | None = None) -> list[WorkOrder]:
+def run_escalation_tick(
+    db: Session, now: datetime | None = None, *, eligible_ids: list[int] | None = None
+) -> list[WorkOrder]:
     """Idempotently auto-approve any Tier 2 pending work orders past auto_approve_at."""
     ref_now = now or utcnow()
     pending = db.scalars(
         select(WorkOrder).where(
             WorkOrder.status == "PENDING_APPROVAL",
             WorkOrder.auto_approve_at.is_not(None),
+            True if eligible_ids is None else WorkOrder.id.in_(eligible_ids),
         )
     ).all()
 

@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.scope import visible_documents
 from app.audit import write_audit
 from app.database import get_db
 from app.errors import ApiException
@@ -18,7 +19,7 @@ from app.schemas import (
     TypePartOut,
     TypePartUpdate,
 )
-from app.security import require_admin
+from app.security import require_admin, require_manager, resolve_scoped_plant_id
 
 router = APIRouter(tags=["asset_types"])
 
@@ -44,29 +45,33 @@ def _doc_to_out(doc: Document, parts_by_id: dict[int, TypePart], users_by_id: di
         revision=doc.revision,
         approval_status=doc.approval_status,
         provenance=doc.provenance,
-        uploaded_by=doc.uploaded_by,
+        uploaded_by=doc.uploaded_by if uploader else None,
         uploaded_by_name=uploader.full_name if uploader else None,
         uploaded_at=doc.uploaded_at,
     )
 
 
-def _asset_type_to_out(db: Session, at: AssetType) -> AssetTypeOut:
+def _asset_type_to_out(db: Session, at: AssetType, plant_id: int | None = None) -> AssetTypeOut:
     parts_count = int(
         db.scalar(select(func.count(TypePart.id)).where(TypePart.asset_type_id == at.id)) or 0
     )
+    filters = [Asset.org_id == at.org_id, Asset.asset_type_id == at.id]
+    if plant_id is not None:
+        filters.append(Asset.plant_id == plant_id)
     assets_count = int(
-        db.scalar(select(func.count(Asset.id)).where(Asset.asset_type_id == at.id)) or 0
+        db.scalar(select(func.count(Asset.id)).where(*filters)) or 0
     )
     active_assets_count = int(
         db.scalar(
             select(func.count(Asset.id)).where(
-                Asset.asset_type_id == at.id, Asset.status == "active"
+                *filters, Asset.status == "active"
             )
         )
         or 0
     )
     docs_count = int(
-        db.scalar(select(func.count(Document.id)).where(Document.asset_type_id == at.id)) or 0
+        db.scalar(select(func.count(Document.id)).where(visible_documents(at.org_id), Document.asset_type_id == at.id))
+        or 0
     )
     return AssetTypeOut(
         id=at.id,
@@ -86,8 +91,8 @@ def _asset_type_to_out(db: Session, at: AssetType) -> AssetTypeOut:
     )
 
 
-def _asset_type_to_detail(db: Session, at: AssetType) -> AssetTypeDetailOut:
-    summary = _asset_type_to_out(db, at)
+def _asset_type_to_detail(db: Session, at: AssetType, plant_id: int | None = None) -> AssetTypeDetailOut:
+    summary = _asset_type_to_out(db, at, plant_id)
     parts = db.scalars(
         select(TypePart).where(TypePart.asset_type_id == at.id).order_by(TypePart.id)
     ).all()
@@ -96,7 +101,7 @@ def _asset_type_to_detail(db: Session, at: AssetType) -> AssetTypeDetailOut:
     ).all()
     docs = db.scalars(
         select(Document)
-        .where(Document.asset_type_id == at.id)
+        .where(visible_documents(at.org_id), Document.asset_type_id == at.id)
         .order_by(Document.uploaded_at.desc())
     ).all()
     parts_by_id = {p.id: p for p in parts}
@@ -104,7 +109,7 @@ def _asset_type_to_detail(db: Session, at: AssetType) -> AssetTypeDetailOut:
     users_by_id = (
         {
             u.id: u
-            for u in db.scalars(select(User).where(User.id.in_(uploader_ids))).all()
+            for u in db.scalars(select(User).where(User.org_id == at.org_id, User.id.in_(uploader_ids))).all()
         }
         if uploader_ids
         else {}
@@ -118,19 +123,20 @@ def _asset_type_to_detail(db: Session, at: AssetType) -> AssetTypeDetailOut:
 
 
 @router.get("/asset-models")
-def list_asset_models(_admin: User = Depends(require_admin)):
+def list_asset_models(_admin: User = Depends(require_manager)):
     return load_all_manifests()
 
 
 @router.get("/asset-types")
 def list_asset_types(
+    plant_id: int | None = Depends(resolve_scoped_plant_id),
     q: str | None = None,
     status: str | None = None,
     sort: str = "name",
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_manager),
 ):
     stmt = select(AssetType).where(AssetType.org_id == current_user.org_id)
     if q and q.strip():
@@ -154,7 +160,7 @@ def list_asset_types(
     ).all()
 
     return {
-        "items": [_asset_type_to_out(db, at) for at in rows],
+        "items": [_asset_type_to_out(db, at, plant_id) for at in rows],
         "total": total,
         "page": page,
         "page_size": page_size,
@@ -289,7 +295,7 @@ def create_asset_type(
 def get_asset_type(
     type_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_manager),
 ) -> AssetTypeDetailOut:
     at = db.scalar(
         select(AssetType).where(
@@ -298,7 +304,7 @@ def get_asset_type(
     )
     if at is None:
         raise ApiException(status_code=404, code="not_found", message="Asset type not found.")
-    return _asset_type_to_detail(db, at)
+    return _asset_type_to_detail(db, at, resolve_scoped_plant_id(None, current_user))
 
 
 @router.patch("/asset-types/{type_id}", response_model=AssetTypeDetailOut)
@@ -470,7 +476,7 @@ def update_part_label(
 def get_type_metrics(
     type_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_manager),
 ) -> list[TypeMetricOut]:
     at = db.scalar(
         select(AssetType).where(

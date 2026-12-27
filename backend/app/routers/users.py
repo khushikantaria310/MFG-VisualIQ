@@ -16,9 +16,27 @@ from app.schemas import (
     UserOut,
     UserUpdateRequest,
 )
-from app.security import hash_password, require_admin
+from app.security import hash_password, require_manager, enforce_plant_scope, resolve_scoped_plant_id
 
 router = APIRouter(prefix="/users", tags=["users"])
+
+
+def _check_target(actor: User, role: str, plant_id: int | None) -> None:
+    if actor.role == "admin":
+        return
+    if role not in ("technician", "approver") or plant_id is None:
+        raise ApiException(403, "forbidden", "You cannot manage this user.")
+    enforce_plant_scope(actor, plant_id)
+
+
+def _managed_user(db: Session, current_user: User, user_id: int) -> User:
+    user = db.scalar(
+        select(User).where(User.id == user_id, User.org_id == current_user.org_id)
+    )
+    if user is None:
+        raise ApiException(status_code=404, code="not_found", message="User not found.")
+    _check_target(current_user, user.role, user.plant_id)
+    return user
 
 
 def _validate_assignment(db: Session, org_id: int, role: str, plant_id: int | None) -> None:
@@ -49,6 +67,7 @@ def _active_admin_count(db: Session, org_id: int) -> int:
 
 @router.get("")
 def list_users(
+    plant_id: int | None = Depends(resolve_scoped_plant_id),
     q: str | None = None,
     role: str | None = None,
     status: str | None = None,
@@ -56,9 +75,13 @@ def list_users(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_manager),
 ):
     stmt = select(User).where(User.org_id == current_user.org_id)
+    if plant_id is not None:
+        stmt = stmt.where(User.plant_id == plant_id)
+    if current_user.role == "plant_admin":
+        stmt = stmt.where(User.role.in_(("technician", "approver")))
     if q and q.strip():
         term = f"%{q.strip()}%"
         stmt = stmt.where(or_(User.full_name.ilike(term), User.email.ilike(term)))
@@ -87,8 +110,10 @@ def list_users(
 def create_user(
     body: UserCreateRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_manager),
 ) -> UserCreateResponse:
+    _validate_assignment(db, current_user.org_id, body.role, body.plant_id)
+    _check_target(current_user, body.role, body.plant_id)
     check_user_quota(db, current_user.org_id)
 
     email = body.email.strip().lower()
@@ -99,8 +124,6 @@ def create_user(
             message="A user with this email already exists.",
             fields={"email": "This email is already registered."},
         )
-
-    _validate_assignment(db, current_user.org_id, body.role, body.plant_id)
 
     temp_pw = body.temporary_password or _generate_temp_password()
     user = User(
@@ -119,6 +142,7 @@ def create_user(
         db,
         org_id=current_user.org_id,
         user_id=current_user.id,
+        plant_id=user.plant_id,
         action="create",
         entity="user",
         entity_id=user.id,
@@ -134,16 +158,13 @@ def update_user(
     user_id: int,
     body: UserUpdateRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_manager),
 ) -> UserOut:
-    user = db.scalar(
-        select(User).where(User.id == user_id, User.org_id == current_user.org_id)
-    )
-    if user is None:
-        raise ApiException(status_code=404, code="not_found", message="User not found.")
+    user = _managed_user(db, current_user, user_id)
 
     plant_id = body.plant_id if "plant_id" in body.model_fields_set else user.plant_id
     _validate_assignment(db, current_user.org_id, body.role or user.role, plant_id)
+    _check_target(current_user, body.role or user.role, plant_id)
     if body.role is not None and user.role == "admin" and body.role != "admin" and user.is_active:
         if _active_admin_count(db, current_user.org_id) <= 1:
             raise ApiException(
@@ -162,6 +183,7 @@ def update_user(
         db,
         org_id=current_user.org_id,
         user_id=current_user.id,
+        plant_id=user.plant_id,
         action="update",
         entity="user",
         entity_id=user.id,
@@ -176,13 +198,9 @@ def update_user(
 def reset_user_password(
     user_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_manager),
 ) -> ResetPasswordResponse:
-    user = db.scalar(
-        select(User).where(User.id == user_id, User.org_id == current_user.org_id)
-    )
-    if user is None:
-        raise ApiException(status_code=404, code="not_found", message="User not found.")
+    user = _managed_user(db, current_user, user_id)
 
     temp_pw = _generate_temp_password()
     user.password_hash = hash_password(temp_pw)
@@ -191,6 +209,7 @@ def reset_user_password(
         db,
         org_id=current_user.org_id,
         user_id=current_user.id,
+        plant_id=user.plant_id,
         action="update",
         entity="user",
         entity_id=user.id,
@@ -205,13 +224,9 @@ def reset_user_password(
 def deactivate_user(
     user_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_manager),
 ) -> UserOut:
-    user = db.scalar(
-        select(User).where(User.id == user_id, User.org_id == current_user.org_id)
-    )
-    if user is None:
-        raise ApiException(status_code=404, code="not_found", message="User not found.")
+    user = _managed_user(db, current_user, user_id)
     if user.id == current_user.id:
         raise ApiException(
             status_code=400,
@@ -230,6 +245,7 @@ def deactivate_user(
         db,
         org_id=current_user.org_id,
         user_id=current_user.id,
+        plant_id=user.plant_id,
         action="deactivate",
         entity="user",
         entity_id=user.id,
@@ -244,13 +260,9 @@ def deactivate_user(
 def reactivate_user(
     user_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_manager),
 ) -> UserOut:
-    user = db.scalar(
-        select(User).where(User.id == user_id, User.org_id == current_user.org_id)
-    )
-    if user is None:
-        raise ApiException(status_code=404, code="not_found", message="User not found.")
+    user = _managed_user(db, current_user, user_id)
     if not user.is_active:
         check_user_quota(db, current_user.org_id)
 
@@ -259,6 +271,7 @@ def reactivate_user(
         db,
         org_id=current_user.org_id,
         user_id=current_user.id,
+        plant_id=user.plant_id,
         action="reactivate",
         entity="user",
         entity_id=user.id,

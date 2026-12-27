@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.scope import visible_documents, valid_rule
 from app.audit import write_audit
 from app.database import get_db
 from app.errors import ApiException
@@ -9,17 +10,18 @@ from app.models import Asset, Document, Plant, Rule, User
 from app.routers.assets import _asset_to_out
 from app.routers.documents import doc_to_out
 from app.schemas import PlantCreateUpdate, PlantDetailOut, PlantOut
-from app.security import require_admin
+from app.security import require_admin, require_manager, org_assets, resolve_scoped_plant_id, enforce_plant_scope
 
 router = APIRouter(prefix="/plants", tags=["plants"])
 
 
 def _plant_to_out(db: Session, plant: Plant) -> PlantOut:
     count = int(
-        db.scalar(select(func.count(Asset.id)).where(Asset.plant_id == plant.id)) or 0
+        db.scalar(select(func.count(Asset.id)).where(Asset.org_id == plant.org_id, Asset.plant_id == plant.id)) or 0
     )
     docs_count = int(
-        db.scalar(select(func.count(Document.id)).where(Document.plant_id == plant.id)) or 0
+        db.scalar(select(func.count(Document.id)).where(visible_documents(plant.org_id), Document.plant_id == plant.id))
+        or 0
     )
     return PlantOut(
         id=plant.id,
@@ -35,15 +37,18 @@ def _plant_to_out(db: Session, plant: Plant) -> PlantOut:
 
 @router.get("")
 def list_plants(
+    plant_id: int | None = Depends(resolve_scoped_plant_id),
     q: str | None = None,
     status: str | None = None,
     sort: str = "name",
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_manager),
 ):
     stmt = select(Plant).where(Plant.org_id == current_user.org_id)
+    if plant_id is not None:
+        stmt = stmt.where(Plant.id == plant_id)
     if q and q.strip():
         term = f"%{q.strip()}%"
         stmt = stmt.where(
@@ -102,6 +107,7 @@ def create_plant(
         db,
         org_id=current_user.org_id,
         user_id=current_user.id,
+        plant_id=plant.id,
         action="create",
         entity="plant",
         entity_id=plant.id,
@@ -116,7 +122,7 @@ def create_plant(
 def get_plant(
     plant_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_manager),
 ) -> PlantDetailOut:
     plant = db.scalar(
         select(Plant).where(Plant.id == plant_id, Plant.org_id == current_user.org_id)
@@ -124,20 +130,23 @@ def get_plant(
     if plant is None:
         raise ApiException(status_code=404, code="not_found", message="Plant not found.")
 
+    enforce_plant_scope(current_user, plant.id)
     summary = _plant_to_out(db, plant)
     assets = db.scalars(
-        select(Asset).where(Asset.plant_id == plant.id).order_by(Asset.name.asc())
+        org_assets(plant.org_id).where(Asset.plant_id == plant.id).order_by(Asset.name.asc())
     ).all()
     docs = db.scalars(
         select(Document)
-        .where(Document.plant_id == plant.id)
+        .where(visible_documents(plant.org_id), Document.plant_id == plant.id)
         .order_by(Document.uploaded_at.desc())
     ).all()
 
     asset_ids = [a.id for a in assets]
     rules_summary = {"emergency": 0, "workorder": 0, "inspection": 0}
     if asset_ids:
-        rules = db.scalars(select(Rule).where(Rule.asset_id.in_(asset_ids))).all()
+        rules = db.scalars(
+            select(Rule).where(valid_rule(), Rule.org_id == plant.org_id, Rule.asset_id.in_(asset_ids))
+        ).all()
         for r in rules:
             if r.response in rules_summary:
                 rules_summary[r.response] += 1
@@ -187,6 +196,7 @@ def update_plant(
         db,
         org_id=current_user.org_id,
         user_id=current_user.id,
+        plant_id=plant.id,
         action="update",
         entity="plant",
         entity_id=plant.id,
@@ -214,6 +224,7 @@ def deactivate_plant(
         db,
         org_id=current_user.org_id,
         user_id=current_user.id,
+        plant_id=plant.id,
         action="deactivate",
         entity="plant",
         entity_id=plant.id,
@@ -241,6 +252,7 @@ def reactivate_plant(
         db,
         org_id=current_user.org_id,
         user_id=current_user.id,
+        plant_id=plant.id,
         action="reactivate",
         entity="plant",
         entity_id=plant.id,

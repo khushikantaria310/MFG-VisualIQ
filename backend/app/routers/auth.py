@@ -17,6 +17,7 @@ from app.schemas import (
     UserOut,
 )
 from app.security import (
+    validate_account_scope,
     check_login_rate_limit,
     clear_auth_cookie,
     clear_failed_logins,
@@ -134,6 +135,7 @@ def signup(
         db,
         org_id=org.id,
         user_id=user.id,
+        plant_id=user.plant_id,
         action="create",
         entity="user",
         entity_id=user.id,
@@ -171,6 +173,7 @@ def login(
             message="Your account is inactive. Contact an admin to reactivate it.",
         )
 
+    validate_account_scope(db, user)
     clear_failed_logins(rl_key)
     user.last_login_at = utcnow()
     db.commit()
@@ -205,6 +208,7 @@ def refresh_session(
             code="unauthorized",
             message="Your session is no longer valid.",
         )
+    validate_account_scope(db, user)
     set_auth_cookie(response, create_access_token(user.id, user.role))
     set_refresh_cookie(response, create_refresh_token(user.id, user.role))
     return UserOut.model_validate(user)
@@ -222,6 +226,7 @@ def dev_switch_user(
     user = db.scalar(select(User).where(User.id == body.user_id, User.is_active.is_(True)))
     if user is None:
         raise ApiException(status_code=404, code="not_found", message="Active user not found.")
+    validate_account_scope(db, user)
     set_auth_cookie(response, create_access_token(user.id, user.role))
     set_refresh_cookie(response, create_refresh_token(user.id, user.role))
     return UserOut.model_validate(user)

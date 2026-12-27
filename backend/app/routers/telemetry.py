@@ -3,11 +3,13 @@ from datetime import timedelta
 import io
 import json
 import jwt
+import time
 from fastapi import APIRouter, Depends, File, Query, UploadFile, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.scope import linked_record, valid_rule
 from app.audit import write_audit
 from app.config import get_settings
 from app.database import SessionLocal, get_db
@@ -21,7 +23,15 @@ from app.models import (
     WorkOrder,
     utcnow,
 )
-from app.security import enforce_plant_scope, require_admin, require_any_role, require_roles, resolve_scoped_plant_id
+from app.security import (
+    scoped_asset,
+    validate_account_scope,
+    enforce_plant_scope,
+    require_manager,
+    require_any_role,
+    require_roles,
+    resolve_scoped_plant_id,
+)
 from app.telemetry_engine import (
     ensure_telemetry_stream,
     run_escalation_tick,
@@ -49,12 +59,7 @@ def get_asset_telemetry(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_any_role),
 ):
-    asset = db.scalar(
-        select(Asset).where(Asset.id == asset_id, Asset.org_id == current_user.org_id)
-    )
-    if asset is None:
-        raise ApiException(status_code=404, code="not_found", message="Asset not found.")
-    enforce_plant_scope(current_user, asset.plant_id)
+    asset = scoped_asset(db, current_user, asset_id)
 
     stream = ensure_telemetry_stream(db, asset)
     db.commit()
@@ -67,10 +72,10 @@ def get_asset_telemetry(
     points_asc = list(reversed(points))
 
     open_alerts = db.scalars(
-        select(Alert).where(Alert.asset_id == asset.id, Alert.status == "OPEN")
+        select(Alert).where(linked_record(Alert)).where(Alert.asset_id == asset.id, Alert.status == "OPEN")
     ).all()
     open_wos = db.scalars(
-        select(WorkOrder).where(
+        select(WorkOrder).where(linked_record(WorkOrder)).where(
             WorkOrder.asset_id == asset.id,
             WorkOrder.status.notin_(["CLOSED", "DISMISSED"]),
         )
@@ -108,14 +113,9 @@ def get_asset_telemetry(
 def step_telemetry_endpoint(
     asset_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("admin", "technician")),
+    current_user: User = Depends(require_roles("admin", "plant_admin", "technician")),
 ):
-    asset = db.scalar(
-        select(Asset).where(Asset.id == asset_id, Asset.org_id == current_user.org_id)
-    )
-    if asset is None:
-        raise ApiException(status_code=404, code="not_found", message="Asset not found.")
-    enforce_plant_scope(current_user, asset.plant_id)
+    asset = scoped_asset(db, current_user, asset_id)
 
     pt, outcome = step_asset_telemetry(db, asset, actor_user_id=current_user.id)
     return {
@@ -130,36 +130,34 @@ def inject_fault_endpoint(
     asset_id: int,
     body: InjectFaultRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("admin", "technician")),
+    current_user: User = Depends(require_roles("admin", "plant_admin", "technician")),
 ):
-    asset = db.scalar(
-        select(Asset).where(Asset.id == asset_id, Asset.org_id == current_user.org_id)
-    )
-    if asset is None:
-        raise ApiException(status_code=404, code="not_found", message="Asset not found.")
-    enforce_plant_scope(current_user, asset.plant_id)
+    asset = scoped_asset(db, current_user, asset_id)
 
     metrics = dict(body.metrics)
-    if body.rule_id is not None and not metrics:
+    if body.rule_id is not None:
         from app.models import Rule, RuleCondition
 
         rule = db.scalar(
-            select(Rule).where(Rule.id == body.rule_id, Rule.asset_id == asset.id)
+            select(Rule).where(
+                valid_rule(), Rule.org_id == asset.org_id, Rule.id == body.rule_id, Rule.asset_id == asset.id
+            )
         )
         if rule is None:
             raise ApiException(status_code=404, code="not_found", message="Rule not found.")
-        conds = db.scalars(
-            select(RuleCondition).where(RuleCondition.rule_id == rule.id)
-        ).all()
-        for c in conds:
-            if c.operator in ("gt", "gte"):
-                metrics[c.metric_key] = c.value + 2.0
-            elif c.operator in ("lt", "lte"):
-                metrics[c.metric_key] = max(0.0, c.value - 1.5)
-            elif c.operator == "eq":
-                metrics[c.metric_key] = c.value
-            elif c.operator == "between" and c.value_to is not None:
-                metrics[c.metric_key] = (c.value + c.value_to) * 0.5
+        if not metrics:
+            conds = db.scalars(
+                select(RuleCondition).where(RuleCondition.rule_id == rule.id)
+            ).all()
+            for c in conds:
+                if c.operator in ("gt", "gte"):
+                    metrics[c.metric_key] = c.value + 2.0
+                elif c.operator in ("lt", "lte"):
+                    metrics[c.metric_key] = max(0.0, c.value - 1.5)
+                elif c.operator == "eq":
+                    metrics[c.metric_key] = c.value
+                elif c.operator == "between" and c.value_to is not None:
+                    metrics[c.metric_key] = (c.value + c.value_to) * 0.5
 
     pt, outcome = step_asset_telemetry(
         db,
@@ -185,13 +183,9 @@ async def upload_telemetry_log(
     asset_id: int,
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_manager),
 ):
-    asset = db.scalar(
-        select(Asset).where(Asset.id == asset_id, Asset.org_id == current_user.org_id)
-    )
-    if asset is None:
-        raise ApiException(status_code=404, code="not_found", message="Asset not found.")
+    asset = scoped_asset(db, current_user, asset_id)
 
     raw = (await file.read()).decode("utf-8")
     name = (file.filename or "").lower()
@@ -226,16 +220,17 @@ async def upload_telemetry_log(
 @router.post("/telemetry/fast-forward")
 def fast_forward_time(
     body: FastForwardRequest,
+    plant_id: int | None = Depends(resolve_scoped_plant_id),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("admin", "technician", "approver")),
+    current_user: User = Depends(require_any_role),
 ):
     delta = timedelta(hours=body.hours)
-    stmt = select(WorkOrder).where(
+    stmt = select(WorkOrder).where(linked_record(WorkOrder)).where(
         WorkOrder.org_id == current_user.org_id,
         WorkOrder.status.in_(["PENDING_APPROVAL", "OPEN", "AUTO_APPROVED", "IN_PROGRESS"]),
     )
-    if current_user.role != "admin" and current_user.plant_id is not None:
-        stmt = stmt.where(WorkOrder.plant_id == current_user.plant_id)
+    if plant_id is not None:
+        stmt = stmt.where(WorkOrder.plant_id == plant_id)
     open_wos = db.scalars(stmt).all()
     for wo in open_wos:
         if wo.auto_approve_at is not None:
@@ -244,7 +239,7 @@ def fast_forward_time(
             wo.sla_deadline = wo.sla_deadline - delta
     db.flush()
 
-    approved = run_escalation_tick(db, now=utcnow())
+    approved = run_escalation_tick(db, now=utcnow(), eligible_ids=[wo.id for wo in open_wos])
     db.commit()
     return {
         "fast_forwarded_hours": body.hours,
@@ -264,10 +259,11 @@ def list_alerts(
     current_user: User = Depends(require_any_role),
 ):
     effective_plant_id = resolve_scoped_plant_id(plant_id, current_user)
-    stmt = select(Alert).where(Alert.org_id == current_user.org_id)
+    stmt = select(Alert).where(linked_record(Alert)).where(Alert.org_id == current_user.org_id)
     if effective_plant_id is not None:
         stmt = stmt.where(Alert.plant_id == effective_plant_id)
     if asset_id is not None:
+        scoped_asset(db, current_user, asset_id)
         stmt = stmt.where(Alert.asset_id == asset_id)
     if tier:
         stmt = stmt.where(Alert.tier == tier)
@@ -328,15 +324,16 @@ def raise_work_order_from_alert(
     current_user: User = Depends(require_any_role),
 ):
     alert = db.scalar(
-        select(Alert).where(Alert.id == alert_id, Alert.org_id == current_user.org_id)
+        select(Alert).where(linked_record(Alert)).where(Alert.id == alert_id, Alert.org_id == current_user.org_id)
     )
     if alert is None:
         raise ApiException(status_code=404, code="not_found", message="Alert not found.")
     enforce_plant_scope(current_user, alert.plant_id)
 
     existing = db.scalar(
-        select(WorkOrder).where(
-            WorkOrder.alert_id == alert.id,
+        select(WorkOrder).where(linked_record(WorkOrder)).where(
+            WorkOrder.org_id == alert.org_id, WorkOrder.plant_id == alert.plant_id,
+            WorkOrder.asset_id == alert.asset_id, WorkOrder.alert_id == alert.id,
             WorkOrder.status.notin_(["CLOSED", "DISMISSED"]),
         )
     )
@@ -394,7 +391,7 @@ def dismiss_alert(
     current_user: User = Depends(require_any_role),
 ):
     alert = db.scalar(
-        select(Alert).where(Alert.id == alert_id, Alert.org_id == current_user.org_id)
+        select(Alert).where(linked_record(Alert)).where(Alert.id == alert_id, Alert.org_id == current_user.org_id)
     )
     if alert is None:
         raise ApiException(status_code=404, code="not_found", message="Alert not found.")
@@ -425,26 +422,36 @@ async def live_updates_ws(websocket: WebSocket):
         return
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=["HS256"])
+        if payload.get("type") != "access":
+            raise ValueError("Access token required")
+        expires = int(payload["exp"])
         user_id = int(payload["sub"])
-    except (jwt.PyJWTError, KeyError, ValueError):
+    except (jwt.PyJWTError, KeyError, ValueError, TypeError):
         await websocket.close(code=4401)
         return
 
-    db = SessionLocal()
-    try:
-        user = db.scalar(select(User).where(User.id == user_id))
-        if (user is None or not user.is_active or user.role not in ("admin", "approver", "technician")
-                or (user.role != "admin" and user.plant_id is None)):
-            await websocket.close(code=4403)
-            return
-        org_id = user.org_id
-        plant_id = None if user.role == "admin" else user.plant_id
-    finally:
-        db.close()
+    def current_scope():
+        if time.time() >= expires:
+            return None
+        with SessionLocal() as db:
+            user = db.get(User, user_id)
+            if user is None or not user.is_active or user.must_change_password:
+                return None
+            try:
+                validate_account_scope(db, user)
+            except ApiException:
+                return None
+            return user.org_id, resolve_scoped_plant_id(None, user)
 
-    await ws_manager.connect(websocket, org_id, plant_id)
+    scope = current_scope()
+    if scope is None:
+        await websocket.close(code=4403)
+        return
+    await ws_manager.connect(websocket, *scope, authorized=lambda: current_scope() == scope)
     try:
         while True:
             await websocket.receive_text()
     except WebSocketDisconnect:
+        pass
+    finally:
         ws_manager.disconnect(websocket)

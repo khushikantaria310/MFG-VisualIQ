@@ -40,6 +40,8 @@ def test_non_admin_gets_403_on_admin_endpoints(client: TestClient):
     )
 
     assert client.get("/api/v1/assets").status_code == 200
+    dashboard = client.get("/api/v1/dashboard")
+    assert dashboard.status_code == 200 and dashboard.json()["counts"]["plants"] == 1
     for method, path in [
         ("GET", "/api/v1/users"),
         ("GET", "/api/v1/plans"),
@@ -49,7 +51,6 @@ def test_non_admin_gets_403_on_admin_endpoints(client: TestClient):
         ("GET", "/api/v1/assets/check-tag?tag=PROBE"),
         ("GET", "/api/v1/rules"),
         ("GET", "/api/v1/audit-log"),
-        ("GET", "/api/v1/dashboard"),
     ]:
         resp = client.request(method, path)
         assert resp.status_code == 403

@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.scope import linked_record, visible_documents, valid_rule
 from app.audit import write_audit
 from app.config import get_settings
 from app.database import get_db
@@ -32,7 +33,7 @@ from app.work_orders.hooks import (
 from app.routers.assets import _asset_to_detail
 from app.routers.documents import doc_to_out
 from app.security import (
-    enforce_plant_scope,
+    enforce_plant_scope, scoped_asset, org_assets,
     resolve_scoped_plant_id,
     require_admin,
     require_any_role,
@@ -66,8 +67,18 @@ def _wo_to_dict(db: Session, wo: WorkOrder) -> dict:
     plant = db.scalar(select(Plant).where(Plant.id == wo.plant_id))
     at = db.scalar(select(AssetType).where(AssetType.id == asset.asset_type_id)) if asset else None
     part = db.scalar(select(TypePart).where(TypePart.id == wo.type_part_id)) if wo.type_part_id else None
-    tech = db.scalar(select(User).where(User.id == wo.assigned_tech_id)) if wo.assigned_tech_id else None
-    approver = db.scalar(select(User).where(User.id == wo.approved_by)) if wo.approved_by else None
+    tech = (
+        db.scalar(
+            select(User).where(User.org_id == wo.org_id, User.plant_id == wo.plant_id, User.id == wo.assigned_tech_id)
+        )
+        if wo.assigned_tech_id
+        else None
+    )
+    approver = (
+        db.scalar(select(User).where(User.org_id == wo.org_id, User.plant_id == wo.plant_id, User.id == wo.approved_by))
+        if wo.approved_by
+        else None
+    )
     return {
         "id": wo.id,
         "org_id": wo.org_id,
@@ -89,9 +100,9 @@ def _wo_to_dict(db: Session, wo: WorkOrder) -> dict:
         "description": wo.description,
         "sla_deadline": wo.sla_deadline,
         "auto_approve_at": wo.auto_approve_at,
-        "assigned_tech_id": wo.assigned_tech_id,
+        "assigned_tech_id": tech.id if tech else None,
         "assigned_tech_name": tech.full_name if tech else None,
-        "approved_by": wo.approved_by,
+        "approved_by": approver.id if approver else None,
         "approved_by_name": approver.full_name if approver else None,
         "approved_at": wo.approved_at,
         "closed_at": wo.closed_at,
@@ -107,7 +118,9 @@ def _wo_to_dict(db: Session, wo: WorkOrder) -> dict:
 
 def _get_wo_scoped(db: Session, current_user: User, wo_id: int) -> WorkOrder:
     wo = db.scalar(
-        select(WorkOrder).where(WorkOrder.id == wo_id, WorkOrder.org_id == current_user.org_id)
+        select(WorkOrder)
+        .where(linked_record(WorkOrder))
+        .where(WorkOrder.id == wo_id, WorkOrder.org_id == current_user.org_id)
     )
     if wo is None:
         raise ApiException(status_code=404, code="not_found", message="Work order not found.")
@@ -124,10 +137,10 @@ def _asset_workings_payload(db: Session, asset: Asset) -> dict:
         .limit(30)
     ).all()
     open_alerts = db.scalars(
-        select(Alert).where(Alert.asset_id == asset.id, Alert.status == "OPEN")
+        select(Alert).where(linked_record(Alert)).where(Alert.asset_id == asset.id, Alert.status == "OPEN")
     ).all()
     open_wos = db.scalars(
-        select(WorkOrder).where(
+        select(WorkOrder).where(linked_record(WorkOrder)).where(
             WorkOrder.asset_id == asset.id,
             WorkOrder.status.notin_(["CLOSED", "DISMISSED"]),
         )
@@ -144,7 +157,7 @@ def _asset_workings_payload(db: Session, asset: Asset) -> dict:
         else []
     )
     closed_history = db.scalars(
-        select(WorkOrder)
+        select(WorkOrder).where(linked_record(WorkOrder))
         .where(WorkOrder.asset_id == asset.id, WorkOrder.status == "CLOSED")
         .order_by(WorkOrder.closed_at.desc(), WorkOrder.id.desc())
         .limit(10)
@@ -201,13 +214,15 @@ def download_evidence_file(
     if safe_name != filename or ".." in filename:
         raise ApiException(status_code=400, code="invalid_filename", message="Invalid evidence filename.")
     expected_url = f"/api/v1/evidence/{safe_name}"
-    wos = db.scalars(
-        select(WorkOrder).where(WorkOrder.org_id == current_user.org_id)
-    ).all()
-    matched = next((w for w in wos if expected_url in (w.evidence_urls or [])), None)
-    if matched is None:
+    owners = db.execute(
+        select(WorkOrder.plant_id, WorkOrder.evidence_urls).where(
+            linked_record(WorkOrder), WorkOrder.org_id == current_user.org_id
+        )
+    )
+    plants = {plant_id for plant_id, urls in owners if expected_url in (urls or [])}
+    if len(plants) != 1:
         raise ApiException(status_code=404, code="not_found", message="Evidence file not found.")
-    enforce_plant_scope(current_user, matched.plant_id)
+    enforce_plant_scope(current_user, plants.pop())
     file_path = _evidence_dir() / safe_name
     if not file_path.exists():
         raise ApiException(status_code=404, code="not_found", message="Evidence file missing from disk.")
@@ -225,7 +240,7 @@ def approver_queues(
     current_user: User = Depends(require_approver),
 ):
     eff_plant = resolve_scoped_plant_id(plant_id, current_user)
-    stmt = select(WorkOrder).where(WorkOrder.org_id == current_user.org_id)
+    stmt = select(WorkOrder).where(linked_record(WorkOrder)).where(WorkOrder.org_id == current_user.org_id)
     if eff_plant is not None:
         stmt = stmt.where(WorkOrder.plant_id == eff_plant)
 
@@ -282,7 +297,7 @@ def approver_work_orders(
     current_user: User = Depends(require_approver),
 ):
     eff_plant = resolve_scoped_plant_id(plant_id, current_user)
-    stmt = select(WorkOrder).where(WorkOrder.org_id == current_user.org_id)
+    stmt = select(WorkOrder).where(linked_record(WorkOrder)).where(WorkOrder.org_id == current_user.org_id)
     if eff_plant is not None:
         stmt = stmt.where(WorkOrder.plant_id == eff_plant)
 
@@ -361,7 +376,16 @@ def approver_dismiss_work_order(
     wo.approved_at = now
     wo.updated_at = now
     if wo.alert_id:
-        alert = db.scalar(select(Alert).where(Alert.id == wo.alert_id))
+        alert = db.scalar(
+            select(Alert)
+            .where(linked_record(Alert))
+            .where(
+                Alert.id == wo.alert_id,
+                Alert.org_id == wo.org_id,
+                Alert.asset_id == wo.asset_id,
+                Alert.plant_id == wo.plant_id,
+            )
+        )
         if alert and alert.status == "OPEN":
             alert.status = "DISMISSED"
             alert.acknowledged_by = current_user.id
@@ -415,7 +439,16 @@ def approver_qa_close_work_order(
         wo.ai_compliance_summary = summarize_repair_compliance(db, wo)
 
     if wo.alert_id:
-        alert = db.scalar(select(Alert).where(Alert.id == wo.alert_id))
+        alert = db.scalar(
+            select(Alert)
+            .where(linked_record(Alert))
+            .where(
+                Alert.id == wo.alert_id,
+                Alert.org_id == wo.org_id,
+                Alert.asset_id == wo.asset_id,
+                Alert.plant_id == wo.plant_id,
+            )
+        )
         if alert and alert.status in ("OPEN", "RAISED_WO"):
             alert.status = "ACKNOWLEDGED"
             alert.acknowledged_by = current_user.id
@@ -490,7 +523,7 @@ def approver_history(
     current_user: User = Depends(require_approver),
 ):
     eff_plant = resolve_scoped_plant_id(plant_id, current_user)
-    stmt = select(WorkOrder).where(WorkOrder.org_id == current_user.org_id)
+    stmt = select(WorkOrder).where(linked_record(WorkOrder)).where(WorkOrder.org_id == current_user.org_id)
     if eff_plant is not None:
         stmt = stmt.where(WorkOrder.plant_id == eff_plant)
 
@@ -517,7 +550,7 @@ def approver_assets(
     current_user: User = Depends(require_approver),
 ):
     eff_plant = resolve_scoped_plant_id(plant_id, current_user)
-    stmt = select(Asset).where(Asset.org_id == current_user.org_id)
+    stmt = org_assets(current_user.org_id)
     if eff_plant is not None:
         stmt = stmt.where(Asset.plant_id == eff_plant)
 
@@ -553,12 +586,7 @@ def approver_asset_detail(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_approver),
 ):
-    asset = db.scalar(
-        select(Asset).where(Asset.id == asset_id, Asset.org_id == current_user.org_id)
-    )
-    if asset is None:
-        raise ApiException(status_code=404, code="not_found", message="Asset not found.")
-    enforce_plant_scope(current_user, asset.plant_id)
+    asset = scoped_asset(db, current_user, asset_id)
     return _asset_workings_payload(db, asset)
 
 
@@ -581,11 +609,11 @@ def technician_workspace(
     current_user: User = Depends(require_technician),
 ):
     eff_plant = resolve_scoped_plant_id(plant_id, current_user)
-    wo_stmt = select(WorkOrder).where(
+    wo_stmt = select(WorkOrder).where(linked_record(WorkOrder)).where(
         WorkOrder.org_id == current_user.org_id,
         WorkOrder.status.in_(["OPEN", "AUTO_APPROVED", "IN_PROGRESS", "ON_HOLD", "SUBMITTED_QA"]),
     )
-    alert_stmt = select(Alert).where(
+    alert_stmt = select(Alert).where(linked_record(Alert)).where(
         Alert.org_id == current_user.org_id,
         Alert.tier == "INSPECTION_ALERT",
         Alert.status == "OPEN",
@@ -640,7 +668,7 @@ def technician_work_orders(
     current_user: User = Depends(require_technician),
 ):
     eff_plant = resolve_scoped_plant_id(plant_id, current_user)
-    stmt = select(WorkOrder).where(WorkOrder.org_id == current_user.org_id)
+    stmt = select(WorkOrder).where(linked_record(WorkOrder)).where(WorkOrder.org_id == current_user.org_id)
     if eff_plant is not None:
         stmt = stmt.where(WorkOrder.plant_id == eff_plant)
 
@@ -674,7 +702,7 @@ def technician_work_order_detail(
     docs = db.scalars(
         select(Document)
         .where(
-            Document.org_id == wo.org_id,
+            visible_documents(wo.org_id, wo.plant_id),
             (
                 (Document.asset_id == asset.id)
                 | (Document.plant_id == asset.plant_id)
@@ -815,7 +843,7 @@ def technician_history(
     current_user: User = Depends(require_technician),
 ):
     eff_plant = resolve_scoped_plant_id(plant_id, current_user)
-    stmt = select(WorkOrder).where(WorkOrder.org_id == current_user.org_id)
+    stmt = select(WorkOrder).where(linked_record(WorkOrder)).where(WorkOrder.org_id == current_user.org_id)
     if eff_plant is not None:
         stmt = stmt.where(WorkOrder.plant_id == eff_plant)
 
@@ -842,7 +870,7 @@ def technician_assets(
     current_user: User = Depends(require_technician),
 ):
     eff_plant = resolve_scoped_plant_id(plant_id, current_user)
-    stmt = select(Asset).where(Asset.org_id == current_user.org_id)
+    stmt = org_assets(current_user.org_id)
     if eff_plant is not None:
         stmt = stmt.where(Asset.plant_id == eff_plant)
 
@@ -856,7 +884,10 @@ def technician_assets(
     for a in rows:
         at = db.scalar(select(AssetType).where(AssetType.id == a.asset_type_id))
         pl = db.scalar(select(Plant).where(Plant.id == a.plant_id))
-        rules_count = int(db.scalar(select(func.count(Rule.id)).where(Rule.asset_id == a.id)) or 0)
+        rules_count = int(
+            db.scalar(select(func.count(Rule.id)).where(valid_rule(), Rule.org_id == a.org_id, Rule.asset_id == a.id))
+            or 0
+        )
         items.append(
             {
                 "id": a.id,
@@ -880,12 +911,7 @@ def technician_asset_detail(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_technician),
 ):
-    asset = db.scalar(
-        select(Asset).where(Asset.id == asset_id, Asset.org_id == current_user.org_id)
-    )
-    if asset is None:
-        raise ApiException(status_code=404, code="not_found", message="Asset not found.")
-    enforce_plant_scope(current_user, asset.plant_id)
+    asset = scoped_asset(db, current_user, asset_id)
     return _asset_workings_payload(db, asset)
 
 
@@ -903,11 +929,13 @@ def plant_scoped_overview(
     enforce_plant_scope(current_user, plant.id)
 
     asset_count = int(
-        db.scalar(select(func.count(Asset.id)).where(Asset.plant_id == plant.id)) or 0
+        db.scalar(select(func.count(Asset.id)).where(Asset.org_id == plant.org_id, Asset.plant_id == plant.id)) or 0
     )
     open_alerts = int(
         db.scalar(
-            select(func.count(Alert.id)).where(Alert.plant_id == plant.id, Alert.status == "OPEN")
+            select(func.count(Alert.id)).where(
+                linked_record(Alert), Alert.org_id == plant.org_id, Alert.plant_id == plant.id, Alert.status == "OPEN"
+            )
         )
         or 0
     )

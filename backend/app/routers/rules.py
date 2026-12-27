@@ -2,12 +2,13 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.scope import valid_rule
 from app.audit import write_audit
 from app.database import get_db
 from app.errors import ApiException
 from app.models import Asset, Rule, RuleCondition, TypeMetric, TypePart, User
 from app.schemas import RuleConditionOut, RuleCreateUpdate, RuleEnabledPatch, RuleOut
-from app.security import require_admin
+from app.security import require_manager, resolve_scoped_plant_id, enforce_plant_scope, org_assets, scoped_asset
 
 router = APIRouter(prefix="/rules", tags=["rules"])
 
@@ -137,11 +138,18 @@ def serialize_rule(rule: Rule, asset: Asset, part: TypePart | None, metrics_by_k
     )
 
 
+def _scoped_rule(db: Session, user: User, rule_id: int) -> tuple[Rule, Asset]:
+    rule = db.scalar(select(Rule).where(Rule.id == rule_id, Rule.org_id == user.org_id, valid_rule()))
+    if rule is None:
+        raise ApiException(404, "not_found", "Rule not found.")
+    return rule, scoped_asset(db, user, rule.asset_id)
+
+
 def _validate_rule_payload(
-    db: Session, org_id: int, body: RuleCreateUpdate
+    db: Session, user: User, body: RuleCreateUpdate
 ) -> tuple[Asset, TypePart | None]:
     asset = db.scalar(
-        select(Asset).where(Asset.id == body.asset_id, Asset.org_id == org_id)
+        org_assets(user.org_id).where(Asset.id == body.asset_id)
     )
     if asset is None:
         raise ApiException(
@@ -151,6 +159,7 @@ def _validate_rule_payload(
             fields={"asset_id": "Asset not found."},
         )
 
+    enforce_plant_scope(user, asset.plant_id)
     part: TypePart | None = None
     if body.type_part_id is not None:
         part = db.scalar(
@@ -261,6 +270,7 @@ def _validate_rule_payload(
 
 @router.get("")
 def list_rules(
+    plant_id: int | None = Depends(resolve_scoped_plant_id),
     q: str | None = None,
     asset_id: int | None = None,
     response: str | None = None,
@@ -268,13 +278,19 @@ def list_rules(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_manager),
 ):
-    stmt = select(Rule).where(Rule.org_id == current_user.org_id)
+    assets = org_assets(current_user.org_id)
+    if plant_id is not None:
+        assets = assets.where(Asset.plant_id == plant_id)
+    stmt = select(Rule).where(Rule.org_id == current_user.org_id,
+                              Rule.asset_id.in_(assets.with_only_columns(Asset.id)),
+                              valid_rule())
     if q and q.strip():
         term = f"%{q.strip()}%"
         stmt = stmt.where(Rule.name.ilike(term))
     if asset_id is not None:
+        scoped_asset(db, current_user, asset_id)
         stmt = stmt.where(Rule.asset_id == asset_id)
     if response in ("emergency", "workorder", "inspection"):
         stmt = stmt.where(Rule.response == response)
@@ -302,9 +318,9 @@ def list_rules(
 def create_rule(
     body: RuleCreateUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_manager),
 ) -> RuleOut:
-    asset, _ = _validate_rule_payload(db, current_user.org_id, body)
+    asset, _ = _validate_rule_payload(db, current_user, body)
     rule = Rule(
         org_id=current_user.org_id,
         asset_id=asset.id,
@@ -339,6 +355,7 @@ def create_rule(
         db,
         org_id=current_user.org_id,
         user_id=current_user.id,
+        plant_id=asset.plant_id,
         action="create",
         entity="rule",
         entity_id=rule.id,
@@ -353,13 +370,9 @@ def create_rule(
 def get_rule(
     rule_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_manager),
 ) -> RuleOut:
-    rule = db.scalar(
-        select(Rule).where(Rule.id == rule_id, Rule.org_id == current_user.org_id)
-    )
-    if rule is None:
-        raise ApiException(status_code=404, code="not_found", message="Rule not found.")
+    rule, _ = _scoped_rule(db, current_user, rule_id)
     return _rule_to_out(db, rule)
 
 
@@ -368,15 +381,11 @@ def update_rule(
     rule_id: int,
     body: RuleCreateUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_manager),
 ) -> RuleOut:
-    rule = db.scalar(
-        select(Rule).where(Rule.id == rule_id, Rule.org_id == current_user.org_id)
-    )
-    if rule is None:
-        raise ApiException(status_code=404, code="not_found", message="Rule not found.")
+    rule, _ = _scoped_rule(db, current_user, rule_id)
 
-    asset, _ = _validate_rule_payload(db, current_user.org_id, body)
+    asset, _ = _validate_rule_payload(db, current_user, body)
     rule.asset_id = asset.id
     rule.type_part_id = body.type_part_id
     rule.name = body.name.strip()
@@ -412,6 +421,7 @@ def update_rule(
         db,
         org_id=current_user.org_id,
         user_id=current_user.id,
+        plant_id=asset.plant_id,
         action="update",
         entity="rule",
         entity_id=rule.id,
@@ -427,19 +437,16 @@ def set_rule_enabled(
     rule_id: int,
     body: RuleEnabledPatch,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_manager),
 ) -> RuleOut:
-    rule = db.scalar(
-        select(Rule).where(Rule.id == rule_id, Rule.org_id == current_user.org_id)
-    )
-    if rule is None:
-        raise ApiException(status_code=404, code="not_found", message="Rule not found.")
+    rule, asset = _scoped_rule(db, current_user, rule_id)
 
     rule.is_enabled = body.is_enabled
     write_audit(
         db,
         org_id=current_user.org_id,
         user_id=current_user.id,
+        plant_id=asset.plant_id,
         action="update",
         entity="rule",
         entity_id=rule.id,
@@ -454,13 +461,9 @@ def set_rule_enabled(
 def duplicate_rule(
     rule_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_manager),
 ) -> RuleOut:
-    orig = db.scalar(
-        select(Rule).where(Rule.id == rule_id, Rule.org_id == current_user.org_id)
-    )
-    if orig is None:
-        raise ApiException(status_code=404, code="not_found", message="Rule not found.")
+    orig, asset = _scoped_rule(db, current_user, rule_id)
 
     copy_rule = Rule(
         org_id=orig.org_id,
@@ -497,6 +500,7 @@ def duplicate_rule(
         db,
         org_id=current_user.org_id,
         user_id=current_user.id,
+        plant_id=asset.plant_id,
         action="create",
         entity="rule",
         entity_id=copy_rule.id,
@@ -511,19 +515,16 @@ def duplicate_rule(
 def delete_rule(
     rule_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_manager),
 ) -> None:
-    rule = db.scalar(
-        select(Rule).where(Rule.id == rule_id, Rule.org_id == current_user.org_id)
-    )
-    if rule is None:
-        raise ApiException(status_code=404, code="not_found", message="Rule not found.")
+    rule, asset = _scoped_rule(db, current_user, rule_id)
 
     name = rule.name
     write_audit(
         db,
         org_id=current_user.org_id,
         user_id=current_user.id,
+        plant_id=asset.plant_id,
         action="delete",
         entity="rule",
         entity_id=rule.id,

@@ -102,8 +102,15 @@ def test_authorization_matrix(client, db, inventory, role):
         else:
             assert response.status_code == 403 and response.json() == DENIED
     if role != "admin":
-        for path in ("/users", "/organization", "/plans", "/ai/status", "/assets/check-tag?tag=X"):
+        for path in ("/organization", "/plans", "/ai/status"):
             assert client.get("/api/v1" + path).status_code == 403
+        for path in ("/users", "/assets/check-tag?tag=X"):
+            assert client.get("/api/v1" + path).status_code == (200 if role == "plant_admin" else 403)
+    if role == "plant_admin":
+        for method, path in [("PATCH", paths(second)[0]), ("POST", paths(second)[0] + "/deactivate"),
+                             ("POST", paths(second)[0] + "/reactivate")]:
+            assert client.request(method, path, json={}).json() == DENIED
+    if role in ("approver", "technician"):
         for method, path in [
             ("POST", BASE),
             ("PATCH", paths(own)[0]),
