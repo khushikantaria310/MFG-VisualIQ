@@ -14,6 +14,7 @@
 | `S4-viewer-3d-contract.md` | S4 | 0.1.1 | PROPOSED FOR REVIEW | Shaman | Khushi, Pragathi | B | |
 | `S5-asset-explorer-contract.md` | S5 | 0.1.1 | PROPOSED FOR REVIEW | Shaman | Pragathi, Khushi | B | |
 | `S6-telemetry-work-orders-contract.md` | S6 | 0.1.1 | PROPOSED FOR REVIEW | Shaman | Pragathi, Khushi | B | |
+| `K1-knowledge-ingestion-contract.md` | K1 | 0.1.0 | PROPOSED FOR REVIEW | Khushi | Shaman, Pragathi | C | |
 
 *Foundational baselines (unchanged): `API_CONTRACTS.md`, `UI_CONTRACTS.md`.*
 
@@ -33,7 +34,7 @@
 ## 3. Change process & reading order
 
 - **Change process:** Additive optional fields/endpoints are allowed without breaking consumers; removing or renaming any field, route, hook signature, or `component_id` requires a contract version bump and advance notice to **Khushi** and **Pragathi**.
-- **Reading order for a new reviewer:** `API_CONTRACTS.md` & `UI_CONTRACTS.md` -> Batch A (`S1 -> S2 -> S3 -> S7 -> S8`) -> Batch B (`S4 -> S5 -> S6`).
+- **Reading order for a new reviewer:** `API_CONTRACTS.md` & `UI_CONTRACTS.md` -> Batch A (`S1 -> S2 -> S3 -> S7 -> S8`) -> Batch B (`S4 -> S5 -> S6`) -> Batch C (`K1`).
 
 ## 4. Glossary
 
@@ -41,3 +42,4 @@
 - **Plant scope:** Data isolation to `current_user.plant_id` for non-admin roles (`plant_admin`, `technician`, `approver`), enforced via `resolve_scoped_plant_id` (`403 forbidden_plant` on mismatch).
 - **DEMO:** Synthetic POC data, simulated telemetry/faults, or illustrative 3D geometry; never live plant telemetry or production CAD.
 - **Hook:** No-op S1 extension point (`on_document_uploaded`, `auto_embed_closed_work_order`, `summarize_part_history`, `summarize_repair_compliance`) implemented by Khushi in K-tasks.
+- **Knowledge scope:** Knowledge document scope precedence `plant > asset > part > asset_type`; only `ready` + `approved` documents are eligible for retrieval and citations (`K1-knowledge-ingestion-contract.md`).

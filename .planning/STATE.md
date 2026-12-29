@@ -1,6 +1,6 @@
 # State: MFG VisualIQ
 
-**Last updated:** 2026-12-13  
+**Last updated:** 2026-12-29  
 **Current phase:** Repository setup and contracts  
 **Overall status:** 🟡 Planning initialized; implementation branches pending
 
@@ -17,7 +17,7 @@
 | Owner | Tasks | Status |
 |---|---|---|
 | Shaman | S1–S8 | Not started in new repository; existing foundation verified separately |
-| Khushi | K1–K8 | Not started |
+| Khushi | K1–K8 | K1 knowledge contracts + ingestion design published (PROPOSED FOR REVIEW); K2–K8 not started |
 | Pragathi | P1–P8 | Planning/repository setup |
 
 ## Verification policy
