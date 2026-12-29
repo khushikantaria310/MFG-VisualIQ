@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Segoe UI", "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "Cascadia Code", "SFMono-Regular", ui-monospace, monospace;
+
+  --color-canvas: #071019;
+  --color-canvas-raised: #0b1722;
+  --color-panel: #0f1f2e;
+  --color-panel-strong: #13283a;
+  --color-line: #20384a;
+  --color-line-strong: #2e4d63;
+  --color-ink: #e8f1f7;
+  --color-ink-muted: #9db2c2;
+  --color-ink-subtle: #6f899c;
+  --color-accent: #2dd4bf;
+  --color-accent-strong: #14b8a6;
+  --color-accent-soft: #0f2f31;
+  --color-warning: #f59e0b;
+  --color-danger: #f87171;
+  --color-success: #34d399;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    min-height: 100vh;
+    min-height: 100dvh;
+    margin: 0;
+    background-color: var(--color-canvas);
+    background-image:
+      radial-gradient(circle at 85% -10%, rgb(45 212 191 / 0.12), transparent 34rem),
+      radial-gradient(circle at 10% 110%, rgb(56 189 248 / 0.08), transparent 30rem);
+    background-attachment: fixed;
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  #root {
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .skip-link {
+    position: fixed;
+    top: 1rem;
+    left: 1rem;
+    z-index: 100;
+    transform: translateY(-6rem);
+    border-radius: 0.5rem;
+    background-color: var(--color-accent);
+    padding: 0.5rem 1rem;
+    color: var(--color-canvas);
+    font-size: 0.875rem;
+    font-weight: 600;
+    transition: transform 150ms ease;
+  }
+
+  .skip-link:focus {
+    transform: translateY(0);
+  }
+}
