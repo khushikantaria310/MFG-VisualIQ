@@ -186,7 +186,7 @@ def runtime(mode):
                 check(asset in get(base, role)["items"], "asset missing")
                 check(get(detail, role)["rated_specs"] == {"motor_power_kw": 0.55}, "rated specs")
                 listing = get(parts, role)
-                check(len(listing["items"]) == 4 and listing["tree"], "pump components")
+                check(len(listing["items"]) == 9 and listing["tree"], "pump components")
                 check(get(parts + "/pumpVolute", role)["component_id"] == "pumpVolute", "component detail")
                 check(
                     get(parts + "/unknownComponent", role, 404)
@@ -215,7 +215,7 @@ EXPECTED = {
     "plants": (2, "org_id code"),
     "users": (4, "email"),
     "asset_types": (3, "org_id model_key"),
-    "type_parts": (14, "asset_type_id component_id"),
+    "type_parts": (19, "asset_type_id component_id"),
     "type_metrics": (16, "asset_type_id key"),
     "assets": (3, "org_id tag"),
     "rules": (7, "asset_id name"),

@@ -30,7 +30,12 @@
       "label": "Electric Motor",
       "parent_component_id": null,
       "explode_vector": [-0.18, 0.03, 0]
-    }
+    },
+    {"component_id": "impeller", "label": "Impeller", "parent_component_id": "pumpVolute", "explode_vector": [0.014, 0.285, 0.09]},
+    {"component_id": "seal", "label": "Mechanical seal", "parent_component_id": "pumpVolute", "explode_vector": [0.179, 0.295, 0.087]},
+    {"component_id": "shaft", "label": "Shaft", "parent_component_id": "adapterBracket", "explode_vector": [-0.114, 0.32, 0.09]},
+    {"component_id": "bearings", "label": "Bearings", "parent_component_id": "adapterBracket", "explode_vector": [-0.087, 0.225, 0.09]},
+    {"component_id": "coupling", "label": "Coupling", "parent_component_id": "adapterBracket", "explode_vector": [-0.146, 0.226, 0.09]}
   ],
   "default_metrics": [
     { "key": "pump_temperature", "label": "Pump temperature", "unit": "°C", "min_value": 0, "max_value": 150 },

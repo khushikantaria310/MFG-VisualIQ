@@ -146,7 +146,7 @@ def snapshot(engine, tables):
     expected = {
         "plans": (3, "name"), "organizations": (1, "name"), "plants": (2, "org_id code"),
         "users": (3, "email"), "asset_types": (3, "org_id code"),
-        "type_parts": (14, "asset_type_id component_id"), "type_metrics": (16, "asset_type_id key"),
+        "type_parts": (19, "asset_type_id component_id"), "type_metrics": (16, "asset_type_id key"),
         "assets": (3, "org_id tag"), "rules": (7, "asset_id name"),
         "rule_conditions": (7, "rule_id metric_key"),
     }

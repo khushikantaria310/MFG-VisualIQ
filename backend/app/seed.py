@@ -114,6 +114,14 @@ def seed_database(db: Session) -> None:
             asset_type = existing_type
             if asset_type.manifest_json is None:
                 asset_type.manifest_json = manifest
+            elif manifest["model_key"] == "nis_50_32_160":
+                # Extend the stored snapshot without replacing user-edited part metadata.
+                snapshot = asset_type.manifest_json
+                stored = snapshot.get("parts", [])
+                known = {part["component_id"] for part in stored}
+                missing = [part for part in manifest["parts"] if part["component_id"] not in known]
+                if missing:
+                    asset_type.manifest_json = {**snapshot, "parts": stored + missing}
             if asset_type.model_url is None and manifest.get("model_url"):
                 asset_type.model_url = manifest["model_url"]
 
