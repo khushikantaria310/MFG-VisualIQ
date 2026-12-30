@@ -60,6 +60,29 @@ def _seed_type(db: Session, org_id: int, manifest: dict) -> AssetType | None:
     raise ValueError("Multiple asset types share a demo model without its canonical code.")
 
 
+def seed_manifest_parts(db: Session, asset_type: AssetType, manifest: dict) -> None:
+    """Insert only missing component rows. The caller owns the transaction."""
+    existing_parts_by_id = {
+        p.component_id: p
+        for p in db.scalars(
+            select(TypePart).where(TypePart.asset_type_id == asset_type.id)
+        ).all()
+    }
+    for part_data in manifest.get("parts", []):
+        ev = [float(x) for x in part_data.get("explode_vector", [0.0, 0.0, 0.0])]
+        existing_part = existing_parts_by_id.get(part_data["component_id"])
+        if existing_part is None:
+            db.add(
+                TypePart(
+                    asset_type_id=asset_type.id,
+                    component_id=part_data["component_id"],
+                    label=part_data["label"],
+                    parent_component_id=part_data.get("parent_component_id"),
+                    explode_vector=ev,
+                )
+            )
+
+
 def seed_database(db: Session) -> None:
     plans_by_name: dict[str, Plan] = {}
     for p_data in SEED_PLANS:
@@ -125,25 +148,7 @@ def seed_database(db: Session) -> None:
             if asset_type.model_url is None and manifest.get("model_url"):
                 asset_type.model_url = manifest["model_url"]
 
-        existing_parts_by_id = {
-            p.component_id: p
-            for p in db.scalars(
-                select(TypePart).where(TypePart.asset_type_id == asset_type.id)
-            ).all()
-        }
-        for part_data in manifest.get("parts", []):
-            ev = [float(x) for x in part_data.get("explode_vector", [0.0, 0.0, 0.0])]
-            existing_part = existing_parts_by_id.get(part_data["component_id"])
-            if existing_part is None:
-                db.add(
-                    TypePart(
-                        asset_type_id=asset_type.id,
-                        component_id=part_data["component_id"],
-                        label=part_data["label"],
-                        parent_component_id=part_data.get("parent_component_id"),
-                        explode_vector=ev,
-                    )
-                )
+        seed_manifest_parts(db, asset_type, manifest)
 
         existing_metric_keys = {
             m.key

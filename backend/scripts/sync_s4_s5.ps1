@@ -1,0 +1,72 @@
+#requires -Version 5.1
+# Run in a dedicated Windows PowerShell 5.1 process. No global environment edits.
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$root = Split-Path -Parent $PSScriptRoot
+$python = Join-Path $root '.venv\Scripts\python.exe'
+if (!(Test-Path -LiteralPath $python -PathType Leaf)) { throw 'FAIL Missing backend virtual environment' }
+
+# Create the password file with an owner-only ACL before any password bytes are written.
+$passFile = Join-Path ([IO.Path]::GetTempPath()) ("s4-s5-" + [guid]::NewGuid().ToString('N') + ".pgpass")
+$me = [Security.Principal.WindowsIdentity]::GetCurrent().User
+$acl = [Security.AccessControl.FileSecurity]::new()
+$acl.SetAccessRuleProtection($true, $false)
+$acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($me, 'FullControl', 'Allow'))
+$created = $false
+$stream = $null
+$secret = $null
+try {
+    $stream = [IO.FileStream]::new($passFile, [IO.FileMode]::CreateNew,
+        [Security.AccessControl.FileSystemRights]::FullControl, [IO.FileShare]::None,
+        4096, [IO.FileOptions]::None, $acl)
+    $created = $true
+    $secret = Read-Host 'PostgreSQL password for postgres at 127.0.0.1 port 5433' -AsSecureString
+    if (!$secret.Length) { throw 'FAIL Empty password' }
+    $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
+    try {
+        $plain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
+        if ($plain -match "[\r\n\x00]") { throw 'FAIL Invalid pgpass line character' }
+        $escaped = $plain.Replace('\', '\\').Replace(':', '\:')
+        foreach ($database in 'mfg_visualiq') {
+            $bytes = [Text.Encoding]::UTF8.GetBytes("127.0.0.1:5433:$($database):postgres:$escaped" + [char]10)
+            try { $stream.Write($bytes, 0, $bytes.Length) }
+            finally { [Array]::Clear($bytes, 0, $bytes.Length) }
+        }
+    } finally {
+        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)
+        $plain = $escaped = $null
+    }
+    $stream.Dispose()
+    $stream = $null
+
+    $folder = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'VisualIQ\Backups'
+    [void][IO.Directory]::CreateDirectory($folder)
+    # Reserve a unique owner-only archive outside the checkout before pg_dump opens it.
+    $backup = Join-Path $folder ("mfg_visualiq-" + (Get-Date -Format 'yyyyMMdd-HHmmss') + "-" +
+        [guid]::NewGuid().ToString('N') + ".dump")
+    $archive = [IO.FileStream]::new($backup, [IO.FileMode]::CreateNew,
+        [Security.AccessControl.FileSystemRights]::FullControl, [IO.FileShare]::None,
+        4096, [IO.FileOptions]::None, $acl)
+    $archive.Dispose()
+    try {
+        & $python -I -B (Join-Path $PSScriptRoot 'sync_s4_s5.py') $passFile $backup
+        if ($LASTEXITCODE -ne 0) { throw "Synchronization did not complete (exit $LASTEXITCODE)." }
+    } finally {
+        # Remove only the unused, empty reservation on no-op or preflight failure.
+        if ([IO.File]::Exists($backup) -and ([IO.FileInfo]::new($backup)).Length -eq 0) {
+            [IO.File]::Delete($backup)
+        }
+    }
+} finally {
+    try {
+        if ($null -ne $secret) { $secret.Dispose() }
+        if ($null -ne $stream) { $stream.Dispose() }
+    } finally {
+        if ($created) {
+            [IO.File]::Delete($passFile)
+            if ([IO.File]::Exists($passFile)) { throw 'FAIL Temporary credential cleanup' }
+            Write-Host 'PASS Temporary credential file removed'
+        }
+    }
+}
+Write-Host 'PASS S4/S5 synchronization verified'
