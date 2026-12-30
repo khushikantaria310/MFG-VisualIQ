@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import Callable
 import json
 import logging
 from typing import Any
@@ -12,16 +13,22 @@ class LiveConnectionManager:
 
     def __init__(self) -> None:
         self._connections: list[tuple[WebSocket, int, int | None]] = []
+        self._checks: dict[WebSocket, Callable[[], bool]] = {}
         self._loop: asyncio.AbstractEventLoop | None = None
 
     def set_loop(self, loop: asyncio.AbstractEventLoop) -> None:
         self._loop = loop
 
-    async def connect(self, ws: WebSocket, org_id: int, plant_id: int | None) -> None:
+    async def connect(
+        self, ws: WebSocket, org_id: int, plant_id: int | None, *, authorized: Callable[[], bool] | None = None
+    ) -> None:
         await ws.accept()
+        if authorized is not None:
+            self._checks[ws] = authorized
         self._connections.append((ws, org_id, plant_id))
 
     def disconnect(self, ws: WebSocket) -> None:
+        self._checks.pop(ws, None)
         self._connections = [item for item in self._connections if item[0] is not ws]
 
     async def broadcast(
@@ -39,9 +46,13 @@ class LiveConnectionManager:
         for ws, conn_org, conn_plant in list(self._connections):
             if conn_org != org_id:
                 continue
-            if conn_plant is not None and plant_id is not None and conn_plant != plant_id:
+            if conn_plant is not None and conn_plant != plant_id:
                 continue
             try:
+                if ws in self._checks and not await asyncio.to_thread(self._checks[ws]):
+                    dead.append(ws)
+                    await ws.close(code=4403)
+                    continue
                 await ws.send_text(message)
             except Exception:
                 dead.append(ws)

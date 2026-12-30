@@ -113,5 +113,6 @@ export const NAVIGATION_ITEMS: readonly NavigationItem[] = [
 ];
 
 export function getNavigationItem(pathname: string) {
+  if (/^\/assets\/[^/]+\/?$/.test(pathname)) return NAVIGATION_ITEMS.find((item) => item.id === 'assets');
   return NAVIGATION_ITEMS.find((item) => item.path === pathname);
 }

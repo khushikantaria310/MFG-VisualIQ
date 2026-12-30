@@ -9,11 +9,12 @@ from app.audit import write_audit
 from app.config import get_settings
 from app.database import get_db
 from app.errors import ApiException
-from app.models import Asset, AssetType, Document, Plant, TypePart, User
+from app.models import AssetType, Document, Plant, TypePart, User
 from app.quotas import check_document_quota
 from app.documents.hooks import on_document_uploaded
 from app.schemas import DocumentOut
-from app.security import enforce_plant_scope, require_admin, require_any_role
+from app.security import enforce_plant_scope, require_admin, require_any_role, require_manager, scoped_asset
+from app.scope import visible_documents
 
 router = APIRouter(tags=["documents"])
 
@@ -30,7 +31,7 @@ def doc_to_out(db: Session, doc: Document) -> DocumentOut:
         else None
     )
     uploader = (
-        db.scalar(select(User).where(User.id == doc.uploaded_by))
+        db.scalar(select(User).where(User.org_id == doc.org_id, User.id == doc.uploaded_by))
         if doc.uploaded_by
         else None
     )
@@ -61,7 +62,7 @@ def doc_to_out(db: Session, doc: Document) -> DocumentOut:
         revision=doc.revision,
         approval_status=doc.approval_status,
         provenance=doc.provenance,
-        uploaded_by=doc.uploaded_by,
+        uploaded_by=doc.uploaded_by if uploader else None,
         uploaded_by_name=uploader.full_name if uploader else None,
         uploaded_at=doc.uploaded_at,
     )
@@ -134,7 +135,7 @@ def list_documents(
 
     docs = db.scalars(
         select(Document)
-        .where(Document.asset_type_id == at.id)
+        .where(visible_documents(current_user.org_id), Document.asset_type_id == at.id)
         .order_by(Document.uploaded_at.desc())
     ).all()
     return [doc_to_out(db, d) for d in docs]
@@ -226,7 +227,7 @@ def list_plant_documents(
     enforce_plant_scope(current_user, plant.id)
     docs = db.scalars(
         select(Document)
-        .where(Document.plant_id == plant.id)
+        .where(visible_documents(current_user.org_id), Document.plant_id == plant.id)
         .order_by(Document.uploaded_at.desc())
     ).all()
     return [doc_to_out(db, d) for d in docs]
@@ -242,13 +243,14 @@ async def upload_plant_document(
     provenance: str = Form(default="real_public"),
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_manager),
 ) -> DocumentOut:
     plant = db.scalar(
         select(Plant).where(Plant.id == plant_id, Plant.org_id == current_user.org_id)
     )
     if plant is None:
         raise ApiException(status_code=404, code="not_found", message="Plant not found.")
+    enforce_plant_scope(current_user, plant.id)
 
     original_name, stored_name, size_bytes = await _validate_and_store_file(
         db=db, org_id=current_user.org_id, kind=kind, file=file
@@ -292,15 +294,10 @@ def list_asset_documents(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_any_role),
 ) -> list[DocumentOut]:
-    asset = db.scalar(
-        select(Asset).where(Asset.id == asset_id, Asset.org_id == current_user.org_id)
-    )
-    if asset is None:
-        raise ApiException(status_code=404, code="not_found", message="Asset not found.")
-    enforce_plant_scope(current_user, asset.plant_id)
+    asset = scoped_asset(db, current_user, asset_id)
     docs = db.scalars(
         select(Document)
-        .where(Document.asset_id == asset.id)
+        .where(visible_documents(current_user.org_id), Document.asset_id == asset.id)
         .order_by(Document.uploaded_at.desc())
     ).all()
     return [doc_to_out(db, d) for d in docs]
@@ -316,13 +313,9 @@ async def upload_asset_document(
     provenance: str = Form(default="real_public"),
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_manager),
 ) -> DocumentOut:
-    asset = db.scalar(
-        select(Asset).where(Asset.id == asset_id, Asset.org_id == current_user.org_id)
-    )
-    if asset is None:
-        raise ApiException(status_code=404, code="not_found", message="Asset not found.")
+    asset = scoped_asset(db, current_user, asset_id)
 
     original_name, stored_name, size_bytes = await _validate_and_store_file(
         db=db, org_id=current_user.org_id, kind=kind, file=file
@@ -360,6 +353,14 @@ async def upload_asset_document(
     return doc_to_out(db, doc)
 
 
+def _authorize_document(db: Session, user: User, doc: Document, *, delete: bool = False):
+    if doc.asset_type_id is not None and delete and user.role != "admin":
+        raise ApiException(403, "forbidden", "Only admins may modify catalog documents.")
+    plant_id = scoped_asset(db, user, doc.asset_id).plant_id if doc.asset_id is not None else doc.plant_id
+    enforce_plant_scope(user, plant_id)
+    return plant_id
+
+
 @router.get("/documents/{doc_id}/download")
 def download_document(
     doc_id: int,
@@ -367,17 +368,11 @@ def download_document(
     current_user: User = Depends(require_any_role),
 ):
     doc = db.scalar(
-        select(Document).where(Document.id == doc_id, Document.org_id == current_user.org_id)
+        select(Document).where(visible_documents(current_user.org_id), Document.id == doc_id)
     )
     if doc is None:
         raise ApiException(status_code=404, code="not_found", message="Document not found.")
-    if doc.plant_id is not None:
-        enforce_plant_scope(current_user, doc.plant_id)
-    elif doc.asset_id is not None:
-        asset = db.scalar(select(Asset).where(Asset.id == doc.asset_id))
-        if asset is not None:
-            enforce_plant_scope(current_user, asset.plant_id)
-
+    _authorize_document(db, current_user, doc)
     settings = get_settings()
     full_path = settings.storage_path / doc.file_path
     if not full_path.exists():
@@ -394,14 +389,15 @@ def download_document(
 def delete_document(
     doc_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_manager),
 ) -> None:
     doc = db.scalar(
-        select(Document).where(Document.id == doc_id, Document.org_id == current_user.org_id)
+        select(Document).where(visible_documents(current_user.org_id), Document.id == doc_id)
     )
     if doc is None:
         raise ApiException(status_code=404, code="not_found", message="Document not found.")
 
+    plant_id = _authorize_document(db, current_user, doc, delete=True)
     settings = get_settings()
     full_path = settings.storage_path / doc.file_path
     title = doc.title
@@ -410,6 +406,7 @@ def delete_document(
         db,
         org_id=current_user.org_id,
         user_id=current_user.id,
+        plant_id=plant_id,
         action="delete",
         entity="document",
         entity_id=doc.id,

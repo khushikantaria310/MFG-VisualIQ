@@ -102,8 +102,15 @@ def test_authorization_matrix(client, db, inventory, role):
         else:
             assert response.status_code == 403 and response.json() == DENIED
     if role != "admin":
-        for path in ("/users", "/organization", "/plans", "/ai/status", "/assets/check-tag?tag=X"):
+        for path in ("/organization", "/plans", "/ai/status"):
             assert client.get("/api/v1" + path).status_code == 403
+        for path in ("/users", "/assets/check-tag?tag=X"):
+            assert client.get("/api/v1" + path).status_code == (200 if role == "plant_admin" else 403)
+    if role == "plant_admin":
+        for method, path in [("PATCH", paths(second)[0]), ("POST", paths(second)[0] + "/deactivate"),
+                             ("POST", paths(second)[0] + "/reactivate")]:
+            assert client.request(method, path, json={}).json() == DENIED
+    if role in ("approver", "technician"):
         for method, path in [
             ("POST", BASE),
             ("PATCH", paths(own)[0]),
@@ -206,7 +213,13 @@ def test_manifest_demo_details_and_shared_motor(client, db):
         result = client.get(url + "/components").json()
         assert result["asset_id"] == row["id"] and result["model_key"] == row["model_key"]
         assert result["is_demo"] and result["geometry_is_illustrative"]
-        assert result["tree"] == [dict(item, children=[]) for item in result["items"]]
+        def expected_tree(parent=None):
+            return [
+                dict(item, children=expected_tree(item["component_id"]))
+                for item in result["items"] if item["parent_component_id"] == parent
+            ]
+
+        assert result["tree"] == expected_tree()
         ids = [p["id"] for p in result["items"]]
         assert ids == sorted(ids)
         for item, part, source in zip(result["items"], detail["parts"], manifest["parts"], strict=True):
@@ -221,7 +234,7 @@ def test_manifest_demo_details_and_shared_motor(client, db):
                 motors.append(motor["id"])
         missing = client.get(url + "/components/unknownComponent")
         assert missing.status_code == 404 and missing.json() == {"code": "not_found", "message": "Component not found."}
-    assert total == 14 and len(set(motors)) == 2
+    assert total == sum(len(m["parts"]) for m in manifests.values()) == 19 and len(set(motors)) == 2
 
 
 def test_nested_scope_and_linked_data(client, db, inventory):
@@ -278,7 +291,7 @@ def test_nested_scope_and_linked_data(client, db, inventory):
     assert [r["name"] for r in item["rules"]] == ["linked"]
     assert (item["function"], item["material"], item["notes"]) == ("Edited function", "Edited material", "Edited notes")
     leaf = tree["tree"][0]["children"][0]["children"][0]
-    assert leaf["component_id"] == "pumpVolute" and leaf["children"] == []
+    assert leaf["component_id"] == "pumpVolute" and [p["component_id"] for p in leaf["children"]] == ["impeller", "seal"]
     parts["baseFrame"].parent_component_id = part.component_id
     db.commit()
     response = client.get(paths(own)[1])
@@ -323,3 +336,53 @@ def test_published_asset_openapi():
     from scripts.export_assets import TARGET, asset_spec
 
     assert json.loads(TARGET.read_text(encoding="utf-8")) == asset_spec()
+
+
+@pytest.mark.parametrize("role", ROLES)
+def test_nis_internal_access(client, db, inventory, role):
+    own, _, foreign = inventory
+    login(client, account(db, own, role))
+    for child in ["impeller", "seal", "shaft", "bearings", "coupling"]:
+        suffix = f"/components/{child}"
+        response = client.get(f"{BASE}/{own.id}{suffix}")
+        assert response.status_code == 200
+        assert response.json()["parent_component_id"] == (
+            "pumpVolute" if child in ("impeller", "seal") else "adapterBracket"
+        )
+        assert client.get(f"{BASE}/{foreign.id}{suffix}").status_code == 404
+
+
+def test_populated_nis_upgrade(db, inventory):
+    from app.seed import seed_database
+
+    asset, _, _ = inventory
+    model = asset.asset_type
+    model.manifest_json = {**model.manifest_json, "parts": model.manifest_json["parts"][:4]}
+    for part in model.parts:
+        if part.parent_component_id:
+            db.delete(part)
+    volute = next(p for p in model.parts if p.component_id == "pumpVolute")
+    volute.label = "Workshop label"
+    doc = Document(org_id=asset.org_id, asset_type_id=model.id, type_part_id=volute.id,
+                   title="Existing", kind="manual", file_name="doc.txt", file_path="doc.txt", size_bytes=2)
+    rule = Rule(org_id=asset.org_id, asset_id=asset.id, type_part_id=volute.id,
+                name="Existing", response="inspection", match="all")
+    from app.models import DocChunk
+
+    chunk = DocChunk(document=doc, chunk_text="Original knowledge")
+    db.add_all([doc, rule, chunk])
+    db.commit()
+
+    def identities():
+        return {p.component_id: p.id for p in db.scalars(select(TypePart).where(TypePart.asset_type_id == model.id))}
+
+    old = identities()
+    seed_database(db)
+    first = identities()
+    seed_database(db)
+    db.expire_all()
+    assert len(old) == 4 and old.items() <= first.items()
+    assert len(first) == 9 and first == identities()
+    assert len(model.parts) == len(model.manifest_json["parts"]) == 9
+    assert chunk.document_id == doc.id and chunk.chunk_text == "Original knowledge"
+    assert volute.label == "Workshop label" and doc.type_part_id == rule.type_part_id == old["pumpVolute"]

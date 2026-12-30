@@ -17,9 +17,23 @@ from app.models import (
 from app.routers.plants import _plant_to_out
 from app.routers.rules import _rule_to_out
 from app.schemas import AuditLogOut
-from app.security import require_admin
+from app.security import require_manager, require_any_role, resolve_scoped_plant_id, org_assets
+from app.scope import visible_documents, valid_rule
 
 router = APIRouter(tags=["dashboard"])
+
+
+def _scope(column, plant_id):
+    return True if plant_id is None else column == plant_id
+
+
+def _audit_rows(db, org_id, plant_id, rows):
+    ids = {entry.user_id for entry in rows if entry.user_id is not None}
+    users = {}
+    if ids:
+        stmt = select(User).where(User.org_id == org_id, _scope(User.plant_id, plant_id), User.id.in_(ids))
+        users = {user.id: user for user in db.scalars(stmt)}
+    return [_audit_to_out(entry, users) for entry in rows]
 
 
 def _audit_to_out(entry: AuditLog, users_by_id: dict[int, User]) -> AuditLogOut:
@@ -28,7 +42,7 @@ def _audit_to_out(entry: AuditLog, users_by_id: dict[int, User]) -> AuditLogOut:
         id=entry.id,
         org_id=entry.org_id,
         plant_id=entry.plant_id,
-        user_id=entry.user_id,
+        user_id=entry.user_id if u else None,
         user_name=u.full_name if u else "System",
         user_email=u.email if u else None,
         action=entry.action,
@@ -42,20 +56,25 @@ def _audit_to_out(entry: AuditLog, users_by_id: dict[int, User]) -> AuditLogOut:
 
 @router.get("/dashboard")
 def get_dashboard(
+    plant_id: int | None = Depends(resolve_scoped_plant_id),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_any_role),
 ):
     org_id = current_user.org_id
+    assets = org_assets(org_id).where(_scope(Asset.plant_id, plant_id))
+    rules = (Rule.org_id == org_id, Rule.asset_id.in_(assets.with_only_columns(Asset.id)), valid_rule())
     users_count = int(
         db.scalar(
-            select(func.count(User.id)).where(User.org_id == org_id, User.is_active.is_(True))
+            select(func.count(User.id)).where(
+                User.org_id == org_id, _scope(User.plant_id, plant_id), User.is_active.is_(True)
+            )
         )
         or 0
     )
     plants_count = int(
         db.scalar(
             select(func.count(Plant.id)).where(
-                Plant.org_id == org_id, Plant.is_active.is_(True)
+                Plant.org_id == org_id, _scope(Plant.id, plant_id), Plant.is_active.is_(True)
             )
         )
         or 0
@@ -63,18 +82,20 @@ def get_dashboard(
     types_count = int(
         db.scalar(
             select(func.count(AssetType.id)).where(
-                AssetType.org_id == org_id, AssetType.is_active.is_(True)
+                AssetType.org_id == org_id,
+                True if plant_id is None else AssetType.id.in_(assets.with_only_columns(Asset.asset_type_id)),
+                AssetType.is_active.is_(True),
             )
         )
         or 0
     )
     docs_count = int(
-        db.scalar(select(func.count(Document.id)).where(Document.org_id == org_id)) or 0
+        db.scalar(select(func.count(Document.id)).where(visible_documents(org_id, plant_id))) or 0
     )
     assets_count = int(
         db.scalar(
             select(func.count(Asset.id)).where(
-                Asset.org_id == org_id, Asset.status == "active"
+                Asset.id.in_(assets.with_only_columns(Asset.id)), Asset.status == "active"
             )
         )
         or 0
@@ -82,13 +103,13 @@ def get_dashboard(
     active_rules_count = int(
         db.scalar(
             select(func.count(Rule.id)).where(
-                Rule.org_id == org_id, Rule.is_enabled.is_(True)
+                *rules, Rule.is_enabled.is_(True)
             )
         )
         or 0
     )
     total_rules_count = int(
-        db.scalar(select(func.count(Rule.id)).where(Rule.org_id == org_id)) or 0
+        db.scalar(select(func.count(Rule.id)).where(*rules)) or 0
     )
 
     has_team = users_count >= 2
@@ -98,19 +119,10 @@ def get_dashboard(
 
     recent_entries = db.scalars(
         select(AuditLog)
-        .where(AuditLog.org_id == org_id)
+        .where(AuditLog.org_id == org_id, _scope(AuditLog.plant_id, plant_id))
         .order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
         .limit(8)
     ).all()
-    user_ids = {e.user_id for e in recent_entries if e.user_id is not None}
-    users_by_id = (
-        {
-            u.id: u
-            for u in db.scalars(select(User).where(User.id.in_(user_ids))).all()
-        }
-        if user_ids
-        else {}
-    )
 
     return {
         "setup": {
@@ -127,12 +139,13 @@ def get_dashboard(
             "assets": assets_count,
             "active_rules": active_rules_count,
         },
-        "recent_activity": [_audit_to_out(e, users_by_id) for e in recent_entries],
+        "recent_activity": _audit_rows(db, current_user.org_id, plant_id, recent_entries),
     }
 
 
 @router.get("/audit-log")
 def list_audit_log(
+    plant_id: int | None = Depends(resolve_scoped_plant_id),
     user_id: int | None = None,
     entity: str | None = None,
     date_from: date | None = None,
@@ -140,9 +153,9 @@ def list_audit_log(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=1, le=100),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_manager),
 ):
-    stmt = select(AuditLog).where(AuditLog.org_id == current_user.org_id)
+    stmt = select(AuditLog).where(AuditLog.org_id == current_user.org_id, _scope(AuditLog.plant_id, plant_id))
     if user_id is not None:
         stmt = stmt.where(AuditLog.user_id == user_id)
     if entity:
@@ -160,18 +173,9 @@ def list_audit_log(
         .offset((page - 1) * page_size)
         .limit(page_size)
     ).all()
-    user_ids = {e.user_id for e in rows if e.user_id is not None}
-    users_by_id = (
-        {
-            u.id: u
-            for u in db.scalars(select(User).where(User.id.in_(user_ids))).all()
-        }
-        if user_ids
-        else {}
-    )
 
     return {
-        "items": [_audit_to_out(e, users_by_id) for e in rows],
+        "items": _audit_rows(db, current_user.org_id, plant_id, rows),
         "total": total,
         "page": page,
         "page_size": page_size,
@@ -180,28 +184,32 @@ def list_audit_log(
 
 @router.get("/command-center")
 def get_command_center(
-    plant_id: int | None = None,
+    plant_id: int | None = Depends(resolve_scoped_plant_id),
     response: str | None = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_manager),
 ):
     org_id = current_user.org_id
 
+    # Organization admins retain visibility of org-wide administrators when filtering machines.
+    user_scope = _scope(User.plant_id, plant_id)
+    if current_user.role == "admin" and plant_id is not None:
+        user_scope = user_scope | (User.role == "admin")
     active_users = db.scalars(
-        select(User).where(User.org_id == org_id, User.is_active.is_(True))
+        select(User).where(User.org_id == org_id, user_scope, User.is_active.is_(True))
     ).all()
-    role_counts = {"admin": 0, "approver": 0, "technician": 0}
+    role_counts = {"admin": 0, "plant_admin": 0, "approver": 0, "technician": 0}
     for u in active_users:
         if u.role in role_counts:
             role_counts[u.role] += 1
 
     plants = db.scalars(
-        select(Plant).where(Plant.org_id == org_id).order_by(Plant.name.asc())
+        select(Plant).where(Plant.org_id == org_id, _scope(Plant.id, plant_id)).order_by(Plant.name.asc())
     ).all()
     plants_out = [_plant_to_out(db, p) for p in plants]
     plants_by_id = {p.id: p for p in plants}
 
-    asset_stmt = select(Asset).where(Asset.org_id == org_id).order_by(Asset.name.asc())
+    asset_stmt = org_assets(org_id).order_by(Asset.name.asc())
     if plant_id is not None:
         asset_stmt = asset_stmt.where(Asset.plant_id == plant_id)
     assets = db.scalars(asset_stmt).all()
@@ -220,7 +228,11 @@ def get_command_center(
             or 0
         )
         type_docs_count_by_type[at_id] = int(
-            db.scalar(select(func.count(Document.id)).where(Document.asset_type_id == at_id))
+            db.scalar(
+                select(func.count(Document.id)).where(
+                    visible_documents(org_id, plant_id), Document.asset_type_id == at_id
+                )
+            )
             or 0
         )
 
@@ -228,7 +240,7 @@ def get_command_center(
     all_rules = (
         db.scalars(
             select(Rule)
-            .where(Rule.org_id == org_id, Rule.asset_id.in_(asset_ids))
+            .where(valid_rule(), Rule.org_id == org_id, Rule.asset_id.in_(asset_ids))
             .order_by(Rule.updated_at.desc())
         ).all()
         if asset_ids
@@ -242,7 +254,10 @@ def get_command_center(
     if asset_ids:
         for aid in asset_ids:
             machine_docs_by_asset[aid] = int(
-                db.scalar(select(func.count(Document.id)).where(Document.asset_id == aid)) or 0
+                db.scalar(
+                    select(func.count(Document.id)).where(visible_documents(org_id, plant_id), Document.asset_id == aid)
+                )
+                or 0
             )
 
     machines_out = []
@@ -298,24 +313,15 @@ def get_command_center(
         rules_out.append(ro)
 
     total_docs_in_scope = int(
-        db.scalar(select(func.count(Document.id)).where(Document.org_id == org_id)) or 0
+        db.scalar(select(func.count(Document.id)).where(visible_documents(org_id, plant_id))) or 0
     )
 
     recent_entries = db.scalars(
         select(AuditLog)
-        .where(AuditLog.org_id == org_id)
+        .where(AuditLog.org_id == org_id, _scope(AuditLog.plant_id, plant_id))
         .order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
         .limit(15)
     ).all()
-    user_ids = {e.user_id for e in recent_entries if e.user_id is not None}
-    users_by_id = (
-        {
-            u.id: u
-            for u in db.scalars(select(User).where(User.id.in_(user_ids))).all()
-        }
-        if user_ids
-        else {}
-    )
 
     return {
         "role_counts": role_counts,
@@ -323,5 +329,5 @@ def get_command_center(
         "machines": machines_out,
         "rules": rules_out,
         "total_documents": total_docs_in_scope,
-        "recent_activity": [_audit_to_out(e, users_by_id) for e in recent_entries],
+        "recent_activity": _audit_rows(db, current_user.org_id, plant_id, recent_entries),
     }

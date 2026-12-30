@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.database import get_db
 from app.errors import ApiException
-from app.models import User
+from app.models import Asset, AssetType, Plant, User
 
 _LOGIN_ATTEMPTS: dict[str, deque[float]] = defaultdict(deque)
 RATE_LIMIT_MAX_ATTEMPTS = 10
@@ -170,6 +170,7 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
             code="account_inactive",
             message="Your account is inactive. Contact an admin to reactivate it.",
         )
+    validate_account_scope(db, user)
     return user
 
 
@@ -189,7 +190,6 @@ def require_roles(*allowed_roles: str):
                 code="forbidden",
                 message=f"Access denied for role '{user.role}'.",
             )
-        enforce_plant_scope(user, None)
         return user
 
     return _dependency
@@ -198,7 +198,8 @@ def require_roles(*allowed_roles: str):
 require_admin = require_roles("admin")
 require_approver = require_roles("approver")
 require_technician = require_roles("technician")
-require_any_role = require_roles("admin", "approver", "technician")
+require_manager = require_roles("admin", "plant_admin")
+require_any_role = require_roles("admin", "plant_admin", "approver", "technician")
 
 
 def enforce_plant_scope(user: User, plant_id: int | None) -> None:
@@ -221,3 +222,28 @@ def resolve_scoped_plant_id(
 ) -> int | None:
     enforce_plant_scope(current_user, requested_plant_id)
     return requested_plant_id if current_user.role == "admin" else current_user.plant_id
+
+
+def validate_account_scope(db: Session, user: User) -> None:
+    enforce_plant_scope(user, None)
+    if user.role != "admin" and db.scalar(
+        select(Plant.id).where(Plant.id == user.plant_id, Plant.org_id == user.org_id)
+    ) is None:
+        raise ApiException(403, "forbidden_plant", "You do not have permission to access another plant.")
+
+
+def org_assets(org_id: int):
+    """Filter out inconsistent legacy plant and catalog links before listing or counting."""
+    return select(Asset).where(
+        Asset.org_id == org_id,
+        Asset.plant.has(Plant.org_id == org_id),
+        Asset.asset_type.has(AssetType.org_id == org_id),
+    )
+
+
+def scoped_asset(db: Session, user: User, asset_id: int) -> Asset:
+    asset = db.scalar(org_assets(user.org_id).where(Asset.id == asset_id))
+    if asset is None:
+        raise ApiException(404, "not_found", "Asset not found.")
+    enforce_plant_scope(user, asset.plant_id)
+    return asset
