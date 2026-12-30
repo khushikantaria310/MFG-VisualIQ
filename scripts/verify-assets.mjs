@@ -1,0 +1,134 @@
+// Run from the repository root. No installation in either project.
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+import { createInterface } from 'node:readline';
+import assert from 'node:assert/strict';
+import { createServer } from 'vite';
+
+const { chromium } = createRequire(import.meta.url)(resolve(process.env.PLAYWRIGHT_PATH || '../VisualAi/node_modules/playwright'));
+const output = resolve(process.argv[2] || 'dist/inspection');
+mkdirSync(output, { recursive: true });
+const secret = randomBytes(32).toString('hex');
+const backend = spawn('backend/.venv/Scripts/python.exe', ['backend/scripts/asset_preview.py'], {
+  windowsHide: true, stdio: ['pipe', 'pipe', 'inherit']
+});
+backend.stdin.write(secret + '\n');
+let vite, browser;
+try {
+  const port = await new Promise((accept, reject) => {
+    backend.once('exit', () => reject(Error('Preview failed')));
+    createInterface({ input: backend.stdout }).on('line', line => {
+      if (/^PORT=\d+$/.test(line)) accept(Number(line.slice(5)));
+    });
+  });
+  process.env.VISUALIQ_API_TARGET = 'http://127.0.0.1:' + port;
+  vite = await createServer({ envDir: false, server: { host: '127.0.0.1', port: 5173, open: false } });
+  await vite.listen();
+  const url = vite.resolvedUrls.local[0] + 'assets';
+  browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] });
+  const errors = [];
+  for (const role of ['admin', 'plant-admin', 'technician', 'approver']) {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    page.setDefaultTimeout(60000);
+    page.on('pageerror', e => { errors.push(e.message); console.log(e.message.slice(0, 250)); });
+    page.on('response', r => { if (r.status() >= 400 && !(r.status() === 401 && new URL(r.url()).pathname === '/api/v1/assets')) errors.push([r.status(), r.url()]); });
+    page.on('console', msg => {
+      if (msg.location().url.endsWith('/favicon.ico')) return; // Existing shell has no favicon.
+      if (msg.type() === 'error' && !msg.text().includes('401')) { errors.push(msg.text()); console.log(msg.location().url, msg.text().slice(0, 200)); }
+    });
+    await page.goto(url);
+    await page.getByLabel('Email').fill(role + '@example.com');
+    await page.getByLabel('Password').fill(secret);
+    const button = name => page.getByRole('button', { name, exact: true });
+    await button('Sign in').click();
+    const asset = tag => page.getByRole('link').filter({ hasText: tag });
+    await asset('NIS-01').waitFor().catch(async error => { console.log((await page.locator('main').innerText()).slice(-400)); throw error; });
+    const canvas = page.locator('canvas');
+    async function capture(name, model = true) {
+      if (model) await page.waitForFunction(() => Number(document.querySelector('canvas')?.dataset.calls) > 0);
+      await page.mouse.move(4, 4);
+      if (model) await page.evaluate(async () => {
+        for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame);
+      });
+      const calls = model ? Number(await canvas.getAttribute('data-calls')) : null;
+      const peak = model ? Number(await canvas.getAttribute('data-peak')) : null;
+      console.log(name, calls, peak);
+      if (model) assert(peak <= 95);
+      await page.screenshot({ path: resolve(output, name + '.png'), fullPage: true });
+      if (model) assert(calls > 0 && calls <= 95);
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name + ' overflow');
+    }
+    if (role === 'admin') {
+      await capture('list', false);
+      await page.getByLabel('Search assets').fill('NIS-2025-055');
+      await asset('MACHINE2034').waitFor({ state: 'hidden' });
+      await asset('NIS-01').waitFor();
+      await button('Clear filters').click();
+      await asset('MACHINE2034').waitFor();
+    }
+    await asset('NIS-01').click();
+    await button('Impeller').waitFor();
+    if (role === 'admin') {
+      await capture('assembled');
+      const box = await canvas.boundingBox();
+      await page.mouse.click(box.x + box.width * .5, box.y + box.height * .5);
+      await page.getByRole('button', { pressed: true }).first().waitFor();
+      await capture('picked');
+      const hit = page.getByRole('region', { name: 'Component hierarchy' }).getByRole('button', { pressed: true });
+      assert.equal(await hit.count(), 1);
+      await page.mouse.move(box.x + box.width * .45, box.y + box.height * .5);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width * .68, box.y + box.height * .47, { steps: 6 });
+      await page.mouse.up();
+      await page.mouse.wheel(0, -100);
+      await capture('orbit');
+      await button('Reset view').click();
+      await page.getByRole('slider').press('End');
+      await capture('exploded');
+    }
+    const response = page.waitForResponse(r => r.url().endsWith('/components/impeller'));
+    await button('Impeller').press('Enter');
+    assert.equal((await response).status(), 200);
+    console.log(role, 'authenticated component OK');
+    if (role === 'admin') {
+      await capture('impeller');
+      await button('Isolate').click();
+      await capture('impeller-close');
+      await button('Hide').click();
+      await button('Show all').click();
+      await button('Reset view').click();
+      await button('Bearings').click();
+      await page.getByText('Copilot context').click();
+      await capture('bearings');
+      await button('Bearings').press('Space');
+      await button('Isolate').waitFor();
+      await button('Reset view').click();
+      for (const name of ['Rules', 'Documents', 'Details']) {
+        await page.getByRole('tab', { name }).click();
+        await capture(name, false);
+      }
+      await page.getByRole('tab', { name: 'Overview' }).click();
+      for (const [width, height] of [[1366, 768], [1024, 768], [390, 844]]) {
+        await page.setViewportSize({ width, height });
+        await capture('nis-' + width);
+      }
+      await page.setViewportSize({ width: 1440, height: 900 });
+      for (const [tag, name] of [['PUMP-1', 'chlf'], ['MACHINE2034', 'mixer']]) {
+        await page.getByRole('main').getByRole('link', { name: 'Asset Explorer' }).click();
+        await asset(tag).click();
+        await capture(name);
+        await page.getByRole('slider').press('End');
+        await capture(name + '-exploded');
+      }
+    }
+    await page.close();
+  }
+  assert.deepEqual(errors, []);
+} finally {
+  backend.stdin.end();
+  await browser?.close();
+  await vite?.close();
+}
