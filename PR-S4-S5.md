@@ -19,7 +19,13 @@ The branch includes the five unpushed S2 commits. Review the viewer and explorer
 
 The NIS overlay follows the X axis through the measured adapter rims. Its geometry and offsets are illustrative. The unmodified GLBs retain their original material keys. The viewer applies VisualAi finishes without writing to the GLB cache. Explode offsets are absolute model-space displacements. Logical children remain selectable when a shell is hidden.
 
-The database fixture upgrades the existing 14-part catalog to 19 parts. Existing database IDs, labels, linked rules, documents and knowledge chunks survive repeated seeds. The S1 and S3 verification scripts now expect the expanded catalog. They were not used to mutate a populated database. **Do not reseed development without a verified backup and explicit approval.** An existing four-part NIS database will continue to return four parts until that step.
+The database fixture upgrades the existing 14-part catalog to 19 parts. Existing database IDs, labels, linked rules, documents and knowledge chunks survive repeated seeds. The S1 and S3 verification scripts now expect the expanded catalog. They were not used to mutate a populated database.
+
+## PostgreSQL development synchronization
+
+The operator confirmed that the PostgreSQL development database synchronized successfully. A verified backup was created before synchronization. The catalog grew from 14 to 19 components, with 9 on NIS-01. All existing component IDs were preserved.
+
+All four authenticated roles passed verification. Idempotence and protected-record checks passed across 18 tables. The transaction committed successfully, and temporary credentials were removed.
 
 ## Reproduce from the repository root
 
@@ -70,4 +76,6 @@ Chrome ran WebGL through SwiftShader. The development canvas records renderer ca
 | CHLF | 6 | 4 | 59 |
 | Mixer | 31 | 29 | 51 |
 
-Isolated impeller and bearings measured 3 and 6 calls. The limit is 95. No physical GPU throughput claim is made. The browser fixture contains no documents, so the Documents capture shows empty scopes. Automated tests verify scoped links and linked records. No production sign-in, live Copilot or development database update is included.
+Isolated impeller and bearings measured 3 and 6 calls. The limit is 95. No physical GPU throughput claim is made. The browser fixture contains no documents, so the Documents capture shows empty scopes. Automated tests verify scoped links and linked records. Production sign-in and live Copilot remain outside scope.
+
+The duplicate Three.js warning in Vitest was resolved. The production bundle-size warning remains non-blocking.
