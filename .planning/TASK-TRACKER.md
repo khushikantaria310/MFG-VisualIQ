@@ -1,0 +1,63 @@
+# MFG VisualIQ — Task Tracker
+
+**Last updated:** 2026-12-30  
+**Source of truth:** `.planning/tasks.json` (edit via `node scripts/task-tracker.mjs done <ID> --evidence "PR #N"`)  
+**Plan:** `.planning/PR-PLAN.md` · **Integration sequence:** `.planning/PR-PLAN.md#integration-sequence`
+
+Progress: **7/24 done** · 17 not started
+
+## Status legend
+
+| Value | Meaning |
+|---|---|
+| ✅ Done | `done` |
+| 🟡 In progress | `in_progress` |
+| ⛔ Blocked | `blocked` |
+| ⬜ Not started | `todo` |
+
+## Next up (all dependencies done)
+
+- **S6** — Telemetry and escalation preservation (Shaman) · Unblocks P4 and K7
+- **S7** — Dashboard/health API contract (Shaman) · Unblocks P2 and K7 recent_runs
+- **K2** — PDF/TXT/Markdown ingestion (Khushi) · Implement on S1 on_document_uploaded hook; critical path
+- **P3** — Asset Studio intake (Pragathi) · Module page is a placeholder in P1
+- **P6** — Integrations and Settings/About (Pragathi) · Module pages are placeholders in P1
+
+## All tasks
+
+| Done | Task | Description | Owner | Depends on | Status | Evidence | Notes |
+|---|---|---|---|---|---|---|---|
+| [x] | **S1** | Foundation transplant and local setup | Shaman | — | ✅ Done | PR #1 |  |
+| [x] | **S2** | Roles and plant scope | Shaman | S1 | ✅ Done | PR #4 |  |
+| [x] | **S3** | Asset/component API and pump seed | Shaman | S1 | ✅ Done | PR #1 |  |
+| [x] | **S4** | 3D viewer ownership and pump model | Shaman | S3 | ✅ Done | PR #4 |  |
+| [x] | **S5** | Asset Explorer page integration | Shaman | S3, S4 | ✅ Done | PR #4 |  |
+| [ ] | **S6** | Telemetry and escalation preservation | Shaman | S1, S2 | ⬜ Not started | — | Unblocks P4 and K7 |
+| [ ] | **S7** | Dashboard/health API contract | Shaman | S2, S3 | ⬜ Not started | — | Unblocks P2 and K7 recent_runs |
+| [ ] | **S8** | Foundation verification | Shaman | S1, S2, S3, S4, S5, S6, S7 | ⬜ Not started | — | Re-run after later merges at release (P8) |
+| [x] | **K1** | Knowledge contracts and ingestion design | Khushi | S1 | ✅ Done | PR #2 | Merged; contract sign-off rows for Shaman/Pragathi still pending |
+| [ ] | **K2** | PDF/TXT/Markdown ingestion | Khushi | K1 | ⬜ Not started | — | Implement on S1 on_document_uploaded hook; critical path |
+| [ ] | **K3** | Search and retrieval | Khushi | K2, S3 | ⬜ Not started | — |  |
+| [ ] | **K4** | Knowledge Hub UI | Khushi | K2, K3 | ⬜ Not started | — |  |
+| [ ] | **K5** | Copilot provider and grounded response | Khushi | K3 | ⬜ Not started | — | Must land before K6 and K7 start |
+| [ ] | **K6** | Copilot UI and context | Khushi | K5, S4 | ⬜ Not started | — | Uses CopilotContextSlot from S4/S5 |
+| [ ] | **K7** | Explicit agent orchestrator and trace | Khushi | K5, S3, S6, S7 | ⬜ Not started | — | Critical path; unblocks P4, P5, K8 |
+| [ ] | **K8** | RAG evaluation and AI quality | Khushi | K5, K6, K7 | ⬜ Not started | — | Citation correctness, no-evidence, agent trace |
+| [x] | **P1** | VisualIQ shell and design system | Pragathi | S1 | ✅ Done | PR #3 |  |
+| [ ] | **P2** | Overview dashboard | Pragathi | S7 | ⬜ Not started | — | Module page is a placeholder in P1 |
+| [ ] | **P3** | Asset Studio intake | Pragathi | S1 | ⬜ Not started | — | Module page is a placeholder in P1 |
+| [ ] | **P4** | Maintenance Center UI | Pragathi | S6, K7 | ⬜ Not started | — | Module page is a placeholder in P1 |
+| [ ] | **P5** | Trace visualization integration | Pragathi | K7 | ⬜ Not started | — | Module page is a placeholder in P1 |
+| [ ] | **P6** | Integrations and Settings/About | Pragathi | S1 | ⬜ Not started | — | Module pages are placeholders in P1 |
+| [ ] | **P7** | Cross-module UX integration | Pragathi | P1, P2, P3, P4, P5, P6, K4, K6 | ⬜ Not started | — |  |
+| [ ] | **P8** | Release docs and verification | Pragathi | all | ⬜ Not started | — | Final gate |
+
+## How to mark a task done
+
+1. Confirm the task PR is **merged into `main`** and its verification evidence is recorded.
+2. Mark it done: `node scripts/task-tracker.mjs done <ID> --evidence "PR #<n>" [--note "..."]`.
+3. This updates `.planning/tasks.json` and regenerates this file.
+4. Update `.planning/STATE.md` (current phase, next actions) per the verification policy.
+5. Commit both files (and the script output) on the owner branch/PR.
+
+Rules: only merged, verified work is `done`; planned, simulated, mocked, or inherited behavior stays `todo`.
