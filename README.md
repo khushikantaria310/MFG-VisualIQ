@@ -28,7 +28,25 @@ main
 No direct pushes to `main`. Every feature is developed on the owner branch, opened as a PR, reviewed, tested, and merged by that branch owner after the required approvals. See `.planning/PR-PLAN.md`.
 
 ## Local setup
-The exact setup commands will be finalized in the implementation PRs. Local development must not require Docker or Azure credentials. PostgreSQL is the primary supported database; deterministic local AI mode is always available without cloud keys.
+Backend setup, migration, seeding, and verification commands are documented in [`backend/README.md`](backend/README.md).
+
+The frontend shell requires Node.js 22.12+ and npm (verified locally with Node 24.11.1). Run these commands from the repository root:
+
+```powershell
+npm install
+npm run dev
+```
+
+The Vite dev server runs on `http://localhost:5173` and proxies `/api` requests to `http://127.0.0.1:8000`. Run the frontend checks with:
+
+```powershell
+npm run typecheck
+npm run lint
+npm test
+npm run build
+```
+
+P1 currently provides the VisualIQ shell, responsive navigation, design tokens, shared UI primitives, and clearly labelled module route placeholders only. Module data and workflows are not wired yet. Local development must not require Docker or Azure credentials. PostgreSQL is the primary supported database; deterministic local AI mode is always available without cloud keys.
 
 ## Honesty rule
 This is a proof of concept. Demo data, illustrative geometry, mock integrations, simulated job lifecycles, and deterministic AI mode must be explicitly labelled. No citation, integration, telemetry, AI capability, test result, or production-readiness claim may be presented unless it has been verified.
