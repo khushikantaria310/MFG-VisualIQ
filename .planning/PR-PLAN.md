@@ -75,8 +75,9 @@ Three members own three feature branches. Work packages are intentionally separa
 
 ## Integration sequence
 
-1. S1/S2/S3 and P1/K1 may begin after contracts.
-2. S4/S5 and P2/P3 proceed from asset and knowledge contracts.
-3. P5/P7 and K2/K3 proceed in parallel once APIs are stable.
-4. K4/K5 depend on work-order and trace contracts.
-5. K7/K8 are final integration and release work.
+1. S1–S5, P1, and K1 are already merged; record K1 contract sign-off before dependents proceed.
+2. S6/S7, K2, and P3/P6 start in parallel once contracts are reviewed.
+3. P2 proceeds from S7; S8 verification and K3 proceed once S6/S7 and K2 are stable.
+4. K4/K5 depend on K2/K3; K6 depends on K5; K7 depends on K5, S6, and S7.
+5. P4/P5 depend on K7; K8 evaluates K5–K7; K4/K6 feed P7.
+6. P7 integrates P1–P6 with K4/K6; P8 is the final release and verification gate.
