@@ -140,7 +140,7 @@ Statuses cover the API. All user-facing acceptance below is FRONTEND HANDOFF. Te
 
 ## Database and knowledge handoff
 
-Alembic `0005_asset_component_metadata → s6_work_order_drafts` adds source (default telemetry), nullable created_by FK, safety_notes, missing_info JSON, comments, rejection_reason and qa_notes. Existing order IDs, alert links, timestamps, evidence and historical AI text stay in place. Downgrade removes the additional columns and is for disposable fixtures only. The development database was left untouched. Its later upgrade requires a reviewed backup and explicit host confirmation. Historical S2/S3 host scripts pin older revisions and must be reviewed before reuse.
+Alembic `0005_asset_component_metadata → s6_work_order_drafts` adds source (default telemetry), nullable created_by FK, safety_notes, missing_info JSON, comments, rejection_reason and qa_notes. Existing order IDs, alert links, timestamps, evidence and historical AI text stay in place. Downgrade removes the additional columns and is for disposable fixtures only. The original verification left development untouched. Any pending upgrade requires a reviewed backup and explicit host confirmation. Historical S2/S3 host scripts pin older revisions and must be reviewed before reuse.
 
 K2 · At fetch, origin/main and the local graph ended at 0005 and neither remote teammate branch supplied another migration. K1 §2.3 proposes `0006_knowledge_contract_fields`. Coordinate the next down_revision with Khushi after fetching again. If S6 merges first the next revision must follow s6_work_order_drafts. Resolve divergence before merge and verify exactly one head. No K2 migration or knowledge code is included. Preserve `on_document_uploaded(db, document, background_tasks)` and the existing document scope rules.
 
@@ -148,7 +148,11 @@ K7 · Use the current `auto_embed_closed_work_order(db, wo) -> None`, `summarize
 
 ## Independent S8 verification
 
-See [PR-S8](PR-S8.md) for current results. PASS on SQLite with 122 active tests, the authenticated Uvicorn lifecycle, all 45 frontend tests and four-role Chrome verification. A real telemetry_point reached the typed adapter through Vite. Dashboard loopback median, P95 and maximum were 11.25, 12.77 and 13.48 ms. Duplicate metric keys and JSON booleans now return 422 on upload. PostgreSQL remains BLOCKED at private authentication. The development upgrade was NOT RUN. Use the S8 host verifier in place of the historical instructions below.
+See [PR-S8](PR-S8.md) for current results. PASS on SQLite with 122 active tests, the authenticated Uvicorn lifecycle, all 45 frontend tests and four-role Chrome verification. A real telemetry_point reached the typed adapter through Vite. Dashboard loopback median, P95 and maximum were 11.25, 12.77 and 13.48 ms. Duplicate metric keys and JSON booleans now return 422 on upload.
+
+**PostgreSQL 17 PASS.** Shaman confirmed 122/122 active tests on the host. Fresh migrations, repeated seeds, all 19 components, PostgreSQL health, scoped dashboard, manual HTTP lifecycle and temporary schema and credential cleanup passed. Dashboard median was 17.2 ms, P95 was 22.1 ms and maximum was 22.48 ms.
+
+**Development revision check BLOCKED.** Local authentication required a private password before the read-only query could run. The upgrade of `mfg_visualiq` remains unverified. Use the [S8 verifier](PR-S8.md) for current procedures.
 
 ## Historical verification record at dcf0a1d
 
@@ -194,19 +198,6 @@ git diff --cached --check
 
 S3 migration assertions retain the 0005 checks and now verify its exact successor. S2 tests check all nine counts, use a supported NIS metric and an inspection alert for conversion, and compare downloaded bytes to valid PNG input. Phase D now checks human QA text and a null AI summary separately. Negative fixtures cover invalid signatures, empty, oversized and wrong-format uploads, rollback and unauthorized download. No test cases were removed.
 
-### Original follow-up list superseded by PR-S8
+### Remaining integration checks
 
-1. On a confirmed host with the isolated PostgreSQL 17 instance available and authorized local authentication, repeat the guarded test from backend in a fresh PowerShell process. The first command below was attempted and blocked at connection. Run the second after the first succeeds. Use only plantguard_test on 127.0.0.1 port 5433 with the existing generated-schema safeguards.
-
-```powershell
-$py = '.\.venv\Scripts\python.exe'
-$env:TEST_USE_POSTGRES = '1'
-$target = & $py -c "import sys;sys.path.insert(0,'tests');import s1_target;print(s1_target.PG_TEST_URL)"
-& $py -m pytest tests/test_s6_migration.py --disposable-postgres $target -q --tb=short --show-capture=no
-if ($LASTEXITCODE -eq 0) {
-  & $py -m pytest --disposable-postgres $target -q -s
-}
-```
-
-2. Review concurrent migration ancestry with K2. Confirm P2/P4 payloads, the warning-delay clarification and manual source rendering. Exercise authenticated WS through the Vite proxy, labels, queues and all role-specific journeys with P7. Recheck latency under intended load.
-3. Run independent S6/S7 verification. Schedule any development upgrade separately after backup, review and explicit operator approval. S8 remains a later verification gate.
+Recheck migration ancestry and scoped document behavior after K2 stabilizes. Confirm P2/P4 payloads, warning delay and manual source rendering. Verify P7 demo labels, role landing, live queue updates and end-to-end journeys with the frontend team. Recheck latency under intended load.

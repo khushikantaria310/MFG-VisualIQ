@@ -1,10 +1,10 @@
 # S8 foundation verification and combined S6/S7/S8 handoff
 
-Shaman, feat/shaman, 2026-12-31. Ready for code review. **BLOCKED for final integration** until the PostgreSQL gate and stable K2 recheck. No development changes, push or PR.
+Shaman, feat/shaman, 2026-12-31. Ready for code review. **BLOCKED for final integration** until the stable K2 integration recheck. No development changes, push or PR.
 
 ## Acceptance matrix
 
-The PASS rows describe the executed SQLite, frontend and local HTTP scope. PostgreSQL is a separate gate for every database-backed row.
+The PASS rows cover SQLite, host-confirmed PostgreSQL 17, frontend and local HTTP checks. Development migration status is tracked separately.
 
 | Task | Status | Evidence |
 |---|---|---|
@@ -15,7 +15,7 @@ The PASS rows describe the executed SQLite, frontend and local HTTP scope. Postg
 | S5 | PASS | List and detail navigation, authenticated search and filters, synchronized tree selection, tabs, late responses, offline and empty states, four-role Chrome and viewport checks |
 | S6 | PASS | Phase C/D, S2 and S6 tests, live HTTP lifecycle and typed adapter. Consumer screens remain pending |
 | S7 | PASS | Nine sections, independent SQL, scoped activity, Swagger, health and loopback latency |
-| S8 | BLOCKED | Independent SQLite, browser and tool gates passed. PostgreSQL authentication and stable K2 integration remain outstanding |
+| S8 | BLOCKED | SQLite, PostgreSQL 17, browser and tool gates passed. Recheck after K2 stabilizes |
 
 ## Reproduce from repository root
 
@@ -26,7 +26,7 @@ powershell.exe -NoProfile -File .\backend\scripts\verify_s8.ps1 -SQLite
 powershell.exe -NoProfile -File .\backend\scripts\verify_s8.ps1
 ~~~
 
-The first command ran here. The second is the outstanding host gate. Enter the postgres password privately when prompted. The verifier reserves an owner-only temporary pgpass file, clears the BSTR and byte buffer, disposes the secure input and removes the file in finally. Use powershell.exe for the Windows ACL constructor. No credentials in command arguments. The verifier binds loopback port 8000 or 8001 and shuts down only its own server. Keep the machine idle for timing.
+The first command ran locally. Shaman confirmed the second on the host. Enter the postgres password privately when prompted. The verifier reserves an owner-only temporary pgpass file, clears the BSTR and byte buffer, disposes the secure input and removes the file in finally. Use powershell.exe for the Windows ACL constructor. No credentials in command arguments. The verifier binds loopback port 8000 or 8001 and shuts down only its own server. Keep the machine idle for timing.
 
 Executed frontend and standalone checks, with condensed output below. Chrome uses installed Playwright from the read-only sibling project. The build runs tsc --noEmit and vite build.
 
@@ -73,7 +73,7 @@ PASS Vite live adapter
 
 - SQLite PASS 122/122 active. Original S1 baseline 14 of 17, 3 deferred. The same three AI/Ollama cases remain in tests/deferred_khushi outside collection. Starlette warns about its httpx TestClient integration. No active cases disabled.
 - Frontend PASS 45/45 including five adapter cases. Typecheck, ESLint and production build returned 0. Vite warned about chunks above 500 kB and plugin timing. Chrome with SwiftShader exercised all four roles and checked overflow down to 390 px. Peak calls were 84 NIS, 59 CHLF and 51 mixer. This measures draw calls, not hardware FPS.
-- PostgreSQL BLOCKED 0 executed. The explicit 127.0.0.1 port 5433 host probe reached password authentication without a supplied password. Server identity, actual version, migrations, preservation, vector extension, isolated cleanup and latency remain unverified there. No development revision inferred from past results.
+- PostgreSQL 17 PASS 122/122 active tests on the host. Fresh migrations, repeated seeds, all 19 components, PostgreSQL health, scoped dashboard and manual HTTP lifecycle passed. Temporary schema and credential cleanup passed. Dashboard median 17.2 ms, P95 22.1 ms, maximum 22.48 ms, all below 50 ms. The host report did not specify the vector mode.
 - Script checks PASS for parsing, Python compilation, invalid private input cleanup in PowerShell 5.1, wrong identity, unexpected ancestry, supplied Alembic connection and fallback binding. A second disposable smoke run held port 8000, verified HTTP on 8001 and confirmed the original listener remained open. The final embedding round trip ran in that smoke check. The Python environment has no NumPy package. The mode label describes the JSON storage fallback. Numerical AI retrieval was NOT RUN.
 
 ## Database evidence and safeguards
@@ -84,7 +84,9 @@ Normal PG mode pins the project cluster D:\ganesh_project\postgres_visualiq and 
 
 ### Optional development upgrade only
 
-**NOT RUN.** Only if the host reports 0005 and the operator wants the upgrade, stop application writers and run the following separately from the repository root.
+**Development revision check BLOCKED.** The read-only connection to `mfg_visualiq` on 127.0.0.1 port 5433 required a private password. The isolated host results do not establish the current development revision. No upgrade was attempted during this documentation update.
+
+Only if the host reports 0005 and the operator wants the upgrade, stop application writers and run the following separately from the repository root.
 
 ~~~powershell
 powershell.exe -NoProfile -File .\backend\scripts\verify_s8.ps1 -UpgradeDevelopment
@@ -134,4 +136,4 @@ Extends work-order persistence, workflows, evidence and escalation, adds typed l
 
 - P2 renders the nine sections, demo notice and empty states. P4 reviews draft fields, manual source, queues, attachments, history and QA. P7 owns navigation, technician landing, management placement, session-bound subscriptions and visible demo labels. These journeys are NOT RUN.
 - Tracker lists K2 as unstarted. PR-PLAN sequence step 3 requires stable S6/S7 and K2. Re-fetch before merge, coordinate any sibling migration with Khushi, recheck one head, review the pinned verifier and migration expectations, rerun both databases and frontend gates, and recheck document scoping, ingestion hooks and dashboard totals. K7 owns real scoped run persistence and AI hooks. P8/K8 release journeys and golden-question evaluation remain NOT RUN.
-- Code review can proceed with the PostgreSQL blocker disclosed. Do not claim cross-team release completion.
+- Code review can proceed with the K2 recheck and frontend handoffs pending. Do not claim cross-team release completion.
