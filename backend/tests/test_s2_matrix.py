@@ -224,7 +224,8 @@ def test_read_matrix(client, site, role):
     dash = call(client, "GET", "/dashboard").json()
     size = 2 if admin else 1
     assert dash["counts"] == dict(
-        plants=size, users=5 if admin else 3, assets=size, asset_types=3 if admin else 1, active_rules=0
+        plants=size, users=5 if admin else 3, assets=size, asset_types=3 if admin else 1, active_rules=0,
+        documents=5 if admin else 3, open_alerts=size, pending_approvals=size, open_work_orders=0
     )
     assert {row["plant_id"] for row in dash["recent_activity"]} == ({None, h.p, b.p} if admin else {h.p})
     assert call(client, "GET", "/alerts?page_size=1").json()["total"] == size
