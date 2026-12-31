@@ -75,7 +75,7 @@ def site(client, monkeypatch):
         db.add(rule)
         db.flush()
         props = dict(**key, plant_id=plant.id, title=plant.name, tier="WARNING_24H_AUTO", rule_id=rule.id)
-        alert = Alert(**props, summary=plant.name)
+        alert = Alert(**(props | {"tier": "INSPECTION_ALERT"}), summary=plant.name)
         filename = f"image-{plant.id}.jpg"
         (root / "evidence" / filename).write_bytes(b"proof")
         wo = WorkOrder(
@@ -272,7 +272,7 @@ def upload():
 
 
 def replay():
-    return dict(files={"file": ("sample.csv", b"speed\n20\n")})
+    return dict(files={"file": ("sample.csv", b"vibration\n20\n")})
 
 
 def rule_data(site):
@@ -441,7 +441,7 @@ def test_telemetry_alerts_and_bulk_isolation(client, site, role):
             if role != "approver":
                 for action in ("step", "inject-fault"):
                     cross(client, "POST", f"/telemetry/assets/{b.a}/{action}", json={})
-                call(client, "POST", base + "/inject-fault", 404, json={"rule_id": b.r, "metrics": {"speed": 1}})
+                call(client, "POST", base + "/inject-fault", 404, json={"rule_id": b.r, "metrics": {"vibration": 1}})
             if role == "plant_admin":
                 cross(client, "POST", f"/telemetry/assets/{b.a}/upload", **replay())
         call(client, "POST", f"/alerts/{f.h}/dismiss", 404)
@@ -455,7 +455,7 @@ def test_telemetry_alerts_and_bulk_isolation(client, site, role):
         assert call(client, "POST", base + "/upload", **replay()).json()["rows_loaded"] == 1
     if role != "approver":
         call(client, "POST", base + "/step")
-        call(client, "POST", base + "/inject-fault", json={"metrics": {"speed": 10}})
+        call(client, "POST", base + "/inject-fault", json={"metrics": {"vibration": 10}})
     call(client, "POST", f"/alerts/{h.h}/raise-work-order", 201)
     call(client, "POST", f"/alerts/{h.h}/dismiss")
     assert site.db.get(Alert, h.h).status == "DISMISSED"
@@ -470,16 +470,18 @@ def test_workspace_lifecycle_and_evidence(client, site):
     site.login("technician")
     tp = f"/technician/work-orders/{h.w}"
     call(client, "POST", tp + "/start")
+    from base64 import b64decode
+    proof = b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
     result = call(
         client,
         "POST",
         tp + "/submit-qa",
         data={"repair_notes": "Pump repaired"},
-        files={"files": ("proof.jpg", b"done")},
+        files={"files": ("proof.png", proof)},
     ).json()
     path = result["evidence_urls"][-1]
     site.login("approver")
-    assert client.get(path).content == b"done"
+    assert client.get(path).content == proof
     call(client, "POST", ap + "/qa-close", json={"notes": "approved"})
     assert site.db.get(WorkOrder, h.w).status == "CLOSED"
     away = site.away.users["technician"]

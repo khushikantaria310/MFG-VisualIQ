@@ -1,6 +1,5 @@
-from datetime import timedelta, timezone
+from datetime import timezone
 from pathlib import Path
-import uuid
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
@@ -8,8 +7,6 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.scope import linked_record, visible_documents, valid_rule
-from app.audit import write_audit
-from app.config import get_settings
 from app.database import get_db
 from app.errors import ApiException
 from app.models import (
@@ -23,109 +20,38 @@ from app.models import (
     TypePart,
     User,
     WorkOrder,
-    utcnow,
 )
 from app.work_orders.hooks import (
-    auto_embed_closed_work_order,
     summarize_part_history,
     summarize_repair_compliance,
 )
-from app.routers.assets import _asset_to_detail
+from app.routers.assets import _asset_to_detail, auth_schemes, item_errors
 from app.routers.documents import doc_to_out
 from app.security import (
-    enforce_plant_scope, scoped_asset, org_assets,
+    enforce_plant_scope,
+    scoped_asset,
+    org_assets,
     resolve_scoped_plant_id,
     require_admin,
     require_any_role,
     require_approver,
     require_technician,
 )
-from app.ws_manager import ws_manager
+from app.work_orders.service import _get_wo_scoped, _wo_to_dict, claim, decide, save, needs_approval
+from app.work_orders.evidence import attach, evidence_path
+from app.work_orders.schemas import Repair, OrderOut
+
 
 router = APIRouter(tags=["workspaces"])
 
-EVIDENCE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".pdf"}
-MAX_EVIDENCE_BYTES = 10 * 1024 * 1024
-
 
 class HoldWorkOrderRequest(BaseModel):
+    model_config = {"str_strip_whitespace": True}
     hold_reason: str = Field(min_length=3, max_length=1000)
 
 
 class QaCloseRequest(BaseModel):
     notes: str | None = Field(default=None, max_length=1000)
-
-
-def _evidence_dir() -> Path:
-    d = Path(get_settings().STORAGE_DIR) / "evidence"
-    d.mkdir(parents=True, exist_ok=True)
-    return d
-
-
-def _wo_to_dict(db: Session, wo: WorkOrder) -> dict:
-    asset = db.scalar(select(Asset).where(Asset.id == wo.asset_id))
-    plant = db.scalar(select(Plant).where(Plant.id == wo.plant_id))
-    at = db.scalar(select(AssetType).where(AssetType.id == asset.asset_type_id)) if asset else None
-    part = db.scalar(select(TypePart).where(TypePart.id == wo.type_part_id)) if wo.type_part_id else None
-    tech = (
-        db.scalar(
-            select(User).where(User.org_id == wo.org_id, User.plant_id == wo.plant_id, User.id == wo.assigned_tech_id)
-        )
-        if wo.assigned_tech_id
-        else None
-    )
-    approver = (
-        db.scalar(select(User).where(User.org_id == wo.org_id, User.plant_id == wo.plant_id, User.id == wo.approved_by))
-        if wo.approved_by
-        else None
-    )
-    return {
-        "id": wo.id,
-        "org_id": wo.org_id,
-        "plant_id": wo.plant_id,
-        "plant_name": plant.name if plant else "",
-        "asset_id": wo.asset_id,
-        "asset_name": asset.name if asset else "",
-        "asset_tag": asset.tag if asset else "",
-        "model_key": at.model_key if at else "chlf_12_20",
-        "asset_type_name": at.name if at else "",
-        "type_part_id": wo.type_part_id,
-        "part_label": part.label if part else None,
-        "component_id": part.component_id if part else None,
-        "rule_id": wo.rule_id,
-        "alert_id": wo.alert_id,
-        "tier": wo.tier,
-        "status": wo.status,
-        "title": wo.title,
-        "description": wo.description,
-        "sla_deadline": wo.sla_deadline,
-        "auto_approve_at": wo.auto_approve_at,
-        "assigned_tech_id": tech.id if tech else None,
-        "assigned_tech_name": tech.full_name if tech else None,
-        "approved_by": approver.id if approver else None,
-        "approved_by_name": approver.full_name if approver else None,
-        "approved_at": wo.approved_at,
-        "closed_at": wo.closed_at,
-        "hold_reason": wo.hold_reason,
-        "evidence_urls": wo.evidence_urls or [],
-        "repair_notes": wo.repair_notes,
-        "ai_summary": wo.ai_summary,
-        "ai_compliance_summary": wo.ai_compliance_summary,
-        "created_at": wo.created_at,
-        "updated_at": wo.updated_at,
-    }
-
-
-def _get_wo_scoped(db: Session, current_user: User, wo_id: int) -> WorkOrder:
-    wo = db.scalar(
-        select(WorkOrder)
-        .where(linked_record(WorkOrder))
-        .where(WorkOrder.id == wo_id, WorkOrder.org_id == current_user.org_id)
-    )
-    if wo is None:
-        raise ApiException(status_code=404, code="not_found", message="Work order not found.")
-    enforce_plant_scope(current_user, wo.plant_id)
-    return wo
 
 
 def _asset_workings_payload(db: Session, asset: Asset) -> dict:
@@ -140,24 +66,25 @@ def _asset_workings_payload(db: Session, asset: Asset) -> dict:
         select(Alert).where(linked_record(Alert)).where(Alert.asset_id == asset.id, Alert.status == "OPEN")
     ).all()
     open_wos = db.scalars(
-        select(WorkOrder).where(linked_record(WorkOrder)).where(
+        select(WorkOrder)
+        .where(linked_record(WorkOrder))
+        .where(
             WorkOrder.asset_id == asset.id,
             WorkOrder.status.notin_(["CLOSED", "DISMISSED"]),
+            WorkOrder.source == "telemetry",
         )
     ).all()
     part_ids = {a.type_part_id for a in open_alerts if a.type_part_id} | {
         w.type_part_id for w in open_wos if w.type_part_id
     }
     fault_component_ids = (
-        [
-            p.component_id
-            for p in db.scalars(select(TypePart).where(TypePart.id.in_(part_ids))).all()
-        ]
+        [p.component_id for p in db.scalars(select(TypePart).where(TypePart.id.in_(part_ids))).all()]
         if part_ids
         else []
     )
     closed_history = db.scalars(
-        select(WorkOrder).where(linked_record(WorkOrder))
+        select(WorkOrder)
+        .where(linked_record(WorkOrder))
         .where(WorkOrder.asset_id == asset.id, WorkOrder.status == "CLOSED")
         .order_by(WorkOrder.closed_at.desc(), WorkOrder.id.desc())
         .limit(10)
@@ -223,8 +150,8 @@ def download_evidence_file(
     if len(plants) != 1:
         raise ApiException(status_code=404, code="not_found", message="Evidence file not found.")
     enforce_plant_scope(current_user, plants.pop())
-    file_path = _evidence_dir() / safe_name
-    if not file_path.exists():
+    file_path = evidence_path(safe_name)
+    if not file_path.is_file():
         raise ApiException(status_code=404, code="not_found", message="Evidence file missing from disk.")
     return FileResponse(path=str(file_path), filename=safe_name)
 
@@ -321,40 +248,7 @@ def approver_approve_work_order(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_approver),
 ):
-    wo = _get_wo_scoped(db, current_user, wo_id)
-    if wo.status not in ("PENDING_APPROVAL", "ON_HOLD"):
-        raise ApiException(
-            status_code=400,
-            code="invalid_transition",
-            message=f"Cannot approve work order in status '{wo.status}'.",
-        )
-    now = utcnow()
-    wo.status = "OPEN"
-    wo.approved_by = current_user.id
-    wo.approved_at = now
-    if wo.sla_deadline is None:
-        wo.sla_deadline = now + timedelta(hours=24)
-    wo.hold_reason = None
-    wo.updated_at = now
-
-    write_audit(
-        db,
-        org_id=wo.org_id,
-        plant_id=wo.plant_id,
-        user_id=current_user.id,
-        action="approve",
-        entity="work_order",
-        entity_id=wo.id,
-        summary=f"{current_user.full_name} approved Tier 2 work order #{wo.id} and dispatched to Technician.",
-    )
-    db.commit()
-    ws_manager.broadcast_sync(
-        "work_order_updated",
-        {"id": wo.id, "asset_id": wo.asset_id, "status": wo.status, "title": wo.title},
-        org_id=wo.org_id,
-        plant_id=wo.plant_id,
-    )
-    return _wo_to_dict(db, wo)
+    return decide(db, current_user, wo_id, "approve")
 
 
 @router.post("/approver/work-orders/{wo_id}/dismiss")
@@ -363,52 +257,7 @@ def approver_dismiss_work_order(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_approver),
 ):
-    wo = _get_wo_scoped(db, current_user, wo_id)
-    if wo.status in ("CLOSED", "DISMISSED"):
-        raise ApiException(
-            status_code=400,
-            code="invalid_transition",
-            message=f"Work order is already '{wo.status}'.",
-        )
-    now = utcnow()
-    wo.status = "DISMISSED"
-    wo.approved_by = current_user.id
-    wo.approved_at = now
-    wo.updated_at = now
-    if wo.alert_id:
-        alert = db.scalar(
-            select(Alert)
-            .where(linked_record(Alert))
-            .where(
-                Alert.id == wo.alert_id,
-                Alert.org_id == wo.org_id,
-                Alert.asset_id == wo.asset_id,
-                Alert.plant_id == wo.plant_id,
-            )
-        )
-        if alert and alert.status == "OPEN":
-            alert.status = "DISMISSED"
-            alert.acknowledged_by = current_user.id
-            alert.acknowledged_at = now
-
-    write_audit(
-        db,
-        org_id=wo.org_id,
-        plant_id=wo.plant_id,
-        user_id=current_user.id,
-        action="dismiss",
-        entity="work_order",
-        entity_id=wo.id,
-        summary=f"{current_user.full_name} dismissed work order #{wo.id}.",
-    )
-    db.commit()
-    ws_manager.broadcast_sync(
-        "work_order_updated",
-        {"id": wo.id, "asset_id": wo.asset_id, "status": wo.status, "title": wo.title},
-        org_id=wo.org_id,
-        plant_id=wo.plant_id,
-    )
-    return _wo_to_dict(db, wo)
+    return decide(db, current_user, wo_id, "dismiss")
 
 
 @router.post("/approver/work-orders/{wo_id}/qa-close")
@@ -418,61 +267,7 @@ def approver_qa_close_work_order(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_approver),
 ):
-    wo = _get_wo_scoped(db, current_user, wo_id)
-    if wo.status not in ("SUBMITTED_QA", "IN_PROGRESS", "OPEN", "AUTO_APPROVED"):
-        raise ApiException(
-            status_code=400,
-            code="invalid_transition",
-            message=f"Cannot close work order in status '{wo.status}'.",
-        )
-    now = utcnow()
-    wo.status = "CLOSED"
-    wo.closed_by = current_user.id
-    wo.closed_at = now
-    wo.updated_at = now
-    if body and body.notes:
-        wo.ai_compliance_summary = (
-            f"{wo.ai_compliance_summary or summarize_repair_compliance(db, wo) or 'Not configured'}"
-            f" | QA note: {body.notes.strip()}"
-        )
-    elif not wo.ai_compliance_summary:
-        wo.ai_compliance_summary = summarize_repair_compliance(db, wo)
-
-    if wo.alert_id:
-        alert = db.scalar(
-            select(Alert)
-            .where(linked_record(Alert))
-            .where(
-                Alert.id == wo.alert_id,
-                Alert.org_id == wo.org_id,
-                Alert.asset_id == wo.asset_id,
-                Alert.plant_id == wo.plant_id,
-            )
-        )
-        if alert and alert.status in ("OPEN", "RAISED_WO"):
-            alert.status = "ACKNOWLEDGED"
-            alert.acknowledged_by = current_user.id
-            alert.acknowledged_at = now
-
-    auto_embed_closed_work_order(db, wo)
-    write_audit(
-        db,
-        org_id=wo.org_id,
-        plant_id=wo.plant_id,
-        user_id=current_user.id,
-        action="qa_close",
-        entity="work_order",
-        entity_id=wo.id,
-        summary=f"{current_user.full_name} verified QA & closed work order #{wo.id}.",
-    )
-    db.commit()
-    ws_manager.broadcast_sync(
-        "work_order_updated",
-        {"id": wo.id, "asset_id": wo.asset_id, "status": wo.status, "title": wo.title},
-        org_id=wo.org_id,
-        plant_id=wo.plant_id,
-    )
-    return _wo_to_dict(db, wo)
+    return decide(db, current_user, wo_id, "qa_close", notes=body.notes if body else None)
 
 
 @router.post("/approver/work-orders/{wo_id}/hold")
@@ -482,36 +277,7 @@ def approver_hold_work_order(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_approver),
 ):
-    wo = _get_wo_scoped(db, current_user, wo_id)
-    if wo.status in ("CLOSED", "DISMISSED"):
-        raise ApiException(
-            status_code=400,
-            code="invalid_transition",
-            message=f"Cannot place work order in '{wo.status}' on hold.",
-        )
-    now = utcnow()
-    wo.status = "ON_HOLD"
-    wo.hold_reason = body.hold_reason.strip()
-    wo.updated_at = now
-
-    write_audit(
-        db,
-        org_id=wo.org_id,
-        plant_id=wo.plant_id,
-        user_id=current_user.id,
-        action="hold",
-        entity="work_order",
-        entity_id=wo.id,
-        summary=f"{current_user.full_name} placed work order #{wo.id} ON HOLD: {wo.hold_reason}",
-    )
-    db.commit()
-    ws_manager.broadcast_sync(
-        "work_order_updated",
-        {"id": wo.id, "asset_id": wo.asset_id, "status": wo.status, "title": wo.title},
-        org_id=wo.org_id,
-        plant_id=wo.plant_id,
-    )
-    return _wo_to_dict(db, wo)
+    return decide(db, current_user, wo_id, "hold", reason=body.hold_reason)
 
 
 @router.get("/approver/history")
@@ -650,6 +416,12 @@ def technician_workspace(
 
     return {
         "work_orders": [_wo_to_dict(db, w) for w in active_wos],
+        "assigned_ids": [w.id for w in active_wos if w.assigned_tech_id == current_user.id],
+        "available_ids": [
+            w.id
+            for w in active_wos
+            if w.assigned_tech_id is None and w.status != "SUBMITTED_QA" and not needs_approval(w)
+        ],
         "inspection_alerts": alert_items,
         "counts": {
             "emergency": sum(1 for w in active_wos if w.tier == "EMERGENCY_4H"),
@@ -728,53 +500,37 @@ def technician_start_work_order(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_technician),
 ):
-    wo = _get_wo_scoped(db, current_user, wo_id)
-    if wo.status not in ("OPEN", "AUTO_APPROVED", "ON_HOLD"):
-        raise ApiException(
-            status_code=400,
-            code="invalid_transition",
-            message=f"Cannot start work order in status '{wo.status}'.",
-        )
-    now = utcnow()
+    wo = _get_wo_scoped(db, current_user, wo_id, lock=True)
+    previous = wo.status
+    claim(wo, current_user, "start")
     wo.status = "IN_PROGRESS"
-    wo.assigned_tech_id = current_user.id
-    wo.updated_at = now
+    return save(db, wo, current_user, "start", previous)
 
-    write_audit(
-        db,
-        org_id=wo.org_id,
-        plant_id=wo.plant_id,
-        user_id=current_user.id,
-        action="start",
-        entity="work_order",
-        entity_id=wo.id,
-        summary=f"Technician {current_user.full_name} started repair on work order #{wo.id}.",
-    )
-    db.commit()
-    ws_manager.broadcast_sync(
-        "work_order_updated",
-        {"id": wo.id, "asset_id": wo.asset_id, "status": wo.status, "title": wo.title},
-        org_id=wo.org_id,
-        plant_id=wo.plant_id,
-    )
-    return _wo_to_dict(db, wo)
+
+@router.patch(
+    "/technician/work-orders/{id}/repair",
+    response_model=OrderOut,
+    dependencies=auth_schemes,
+    responses={**item_errors, 400: item_errors[422]},
+)
+def save_repair(id: int, body: Repair, db: Session = Depends(get_db), current_user: User = Depends(require_technician)):
+    wo = _get_wo_scoped(db, current_user, id, lock=True)
+    claim(wo, current_user, "repair")
+    wo.repair_notes = body.repair_notes
+    return save(db, wo, current_user, "repair", wo.status, notes=wo.repair_notes)
 
 
 @router.post("/technician/work-orders/{wo_id}/submit-qa")
-async def technician_submit_qa(
+def technician_submit_qa(
     wo_id: int,
     repair_notes: str = Form(...),
     files: list[UploadFile] = File(default=[]),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_technician),
 ):
-    wo = _get_wo_scoped(db, current_user, wo_id)
-    if wo.status not in ("OPEN", "AUTO_APPROVED", "IN_PROGRESS", "ON_HOLD"):
-        raise ApiException(
-            status_code=400,
-            code="invalid_transition",
-            message=f"Cannot submit QA for work order in status '{wo.status}'.",
-        )
+    wo = _get_wo_scoped(db, current_user, wo_id, lock=True)
+    previous = wo.status
+    claim(wo, current_user, "submit_qa")
     notes_clean = repair_notes.strip()
     if len(notes_clean) < 5:
         raise ApiException(
@@ -784,54 +540,11 @@ async def technician_submit_qa(
             fields={"repair_notes": "Provide detailed repair actions taken."},
         )
 
-    urls = list(wo.evidence_urls or [])
-    ev_dir = _evidence_dir()
-    for upload in files:
-        ext = Path(upload.filename or "").suffix.lower()
-        if ext not in EVIDENCE_EXTENSIONS:
-            raise ApiException(
-                status_code=422,
-                code="invalid_file_type",
-                message=f"Allowed evidence formats: {', '.join(sorted(EVIDENCE_EXTENSIONS))}.",
-            )
-        raw = await upload.read()
-        if len(raw) > MAX_EVIDENCE_BYTES:
-            raise ApiException(
-                status_code=422,
-                code="file_too_large",
-                message="Evidence file exceeds 10 MB limit.",
-            )
-        stored_name = f"wo_{wo.id}_{uuid.uuid4().hex}{ext}"
-        (ev_dir / stored_name).write_bytes(raw)
-        urls.append(f"/api/v1/evidence/{stored_name}")
-
-    now = utcnow()
     wo.status = "SUBMITTED_QA"
-    wo.assigned_tech_id = wo.assigned_tech_id or current_user.id
     wo.repair_notes = notes_clean
-    wo.evidence_urls = urls
     wo.hold_reason = None
-    wo.ai_compliance_summary = summarize_repair_compliance(db, wo)
-    wo.updated_at = now
-
-    write_audit(
-        db,
-        org_id=wo.org_id,
-        plant_id=wo.plant_id,
-        user_id=current_user.id,
-        action="submit_qa",
-        entity="work_order",
-        entity_id=wo.id,
-        summary=f"Technician {current_user.full_name} submitted work order #{wo.id} for QA ({len(urls)} evidence file(s)).",
-    )
-    db.commit()
-    ws_manager.broadcast_sync(
-        "work_order_updated",
-        {"id": wo.id, "asset_id": wo.asset_id, "status": wo.status, "title": wo.title},
-        org_id=wo.org_id,
-        plant_id=wo.plant_id,
-    )
-    return _wo_to_dict(db, wo)
+    wo.ai_compliance_summary = summarize_repair_compliance(db, wo) or wo.ai_compliance_summary
+    return attach(db, wo, current_user, files, "submit_qa", previous)
 
 
 @router.get("/technician/history")
