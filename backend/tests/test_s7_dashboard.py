@@ -1,7 +1,7 @@
 from statistics import median
 from time import perf_counter
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.database import get_db
 from app.models import Alert, AuditLog, Plant, User, WorkOrder, utcnow
@@ -49,10 +49,17 @@ def test_scoped_totals_privacy_and_ordering(client, site):
         entries.append(entry)
         site.db.add(entry)
     site.db.commit()
+    # Independent SQL for this plant, where all parent links are valid.
+    expected = dict(site.db.execute(text("""
+        SELECT status, count(*) FROM work_orders WHERE org_id=:org_id AND plant_id=:plant_id GROUP BY status
+    """), common).all())
     for role in ("admin", "plant_admin", "technician", "approver"):
         site.login(role)
         response = call(client, "GET", f"/dashboard?plant_id={h.p}")
         body = response.json()
+        assert set(body) == set("plant_id is_demo demo_notice setup counts recent_activity "
+                                "recent_runs status_breakdown quick_actions".split())
+        assert body["status_breakdown"]["work_orders"] == expected
         assert body["plant_id"] == h.p and body["quick_actions"] == ACTIONS and body["recent_runs"] == []
         assert body["is_demo"] and body["demo_notice"] == "Demo data — not live plant telemetry"
         counts = body["counts"]
