@@ -18,7 +18,9 @@ def test_populated_upgrade_and_disposable_downgrade(isolated_url):
     root = Path(__file__).resolve().parents[1]
     cfg = Config(str(root / "alembic.ini"))
     cfg.set_main_option("script_location", str(root / "alembic"))
-    assert ScriptDirectory.from_config(cfg).get_heads() == [S3]
+    graph = ScriptDirectory.from_config(cfg)
+    assert graph.get_heads() == ["s6_work_order_drafts"]
+    assert graph.get_revision("s6_work_order_drafts").down_revision == S3
     command.upgrade(cfg, S1)
     engine = create_engine(isolated_url)
     try:
