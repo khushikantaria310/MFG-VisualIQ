@@ -9,6 +9,35 @@ from test_s2_matrix import API, call, site as _site
 site = _site
 
 
+def test_ambiguous_uploads_rejected(client, site):
+    site.login("plant_admin")
+    url = f"/telemetry/assets/{site.home.a}/upload"
+    for file in [
+        ("x.csv", b"vibration,vibration\n99,1"),
+        ("x.json", b'[{"vibration":99,"vibration":1}]'),
+        ("x.json", b'[{"vibration":true}]'),
+    ]:
+        call(client, "POST", url, 422, files={"file": file})
+    call(client, "POST", url, files={"file": ("ok.csv", b"vibration\n1")})
+
+
+def test_warning_limits_and_thresholds(client, site):
+    site.login("plant_admin")
+    condition = dict(metric_key="vibration", operator="gt", value=5)
+    rule = dict(asset_id=site.home.a, name="Delay", response="workorder", match="all", conditions=[condition])
+    bad_part = call(client, "POST", "/rules", 400, json=rule | dict(type_part_id=999999))
+    assert bad_part.json()["code"] == "invalid_part"
+    for invalid in [
+        dict(auto_approve_hours=0), dict(auto_approve_hours=73),
+        dict(conditions=[condition | dict(value=1e9)]),
+        dict(conditions=[condition | dict(operator="between", value_to=4)]),
+    ]:
+        call(client, "POST", "/rules", 422, json=rule | invalid)
+    for delay in (None, 1, 72):
+        payload = rule | dict(name=f"Delay {delay}", auto_approve_hours=delay)
+        assert call(client, "POST", "/rules", 201, json=payload).json()["auto_approve_hours"] == (delay or 24)
+
+
 def test_rules_and_websocket(client, site):
     site.login("plant_admin")
     h = site.home

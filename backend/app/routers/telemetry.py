@@ -194,6 +194,13 @@ def inject_fault_endpoint(
     }
 
 
+def _metric_object(pairs):
+    row = dict(pairs)
+    if len(row) != len(pairs) or any(isinstance(value, bool) for value in row.values()):
+        raise ValueError("Expected distinct numeric metrics")
+    return row
+
+
 @router.post("/telemetry/assets/{asset_id}/upload")
 async def upload_telemetry_log(
     asset_id: int,
@@ -213,11 +220,13 @@ async def upload_telemetry_log(
         if not name.endswith((".csv", ".json")) or len(name) > 160:
             raise ValueError
         if name.endswith(".json"):
-            parsed = json.loads(raw)
+            parsed = json.loads(raw, object_pairs_hook=_metric_object)
             for item in parsed:
                 rows.append({k: float(v) for k, v in item.items()})
         else:
-            reader = csv.DictReader(io.StringIO(raw))
+            reader = csv.DictReader(io.StringIO(raw), strict=True)
+            if reader.fieldnames and len(set(reader.fieldnames)) != len(reader.fieldnames):
+                raise ValueError("Duplicate metric header")
             for item in reader:
                 rows.append({k: float(v) for k, v in item.items() if v != ""})
     except (ValueError, TypeError, AttributeError, csv.Error, OverflowError, RecursionError):
