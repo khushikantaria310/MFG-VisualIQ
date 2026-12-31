@@ -109,9 +109,20 @@ Use app.security.get_current_user for session identity and require_roles, requir
 - **Pragathi** Use GET /api/v1/auth/me for role and plant_id. Omit plant_id to use the default scope. Show only permitted actions. A missing assignment or another plant returns HTTP 403 with `{"code":"forbidden_plant","message":"You do not have permission to access another plant."}`. Missing authentication returns 401, denied roles return 403 forbidden and inaccessible foreign items return 404. Invalid user assignments return 422 validation_error. An admin can repair missing assignments.
 - Audit views exclude unassigned activity for scoped users. Fast-forward processes only eligible work-order IDs. The separate scheduled tick still handles all tenants. Live events retain the type and payload envelope. Connections are rechecked before delivery and plant users receive no events without a plant.
 
-## Verify S2 on Windows
+## Verify S1 through S8 on Windows
 
-Use this command from the repository root for the existing 0005 database. The earlier S1 and S3 scripts target previous milestones and their write paths are inappropriate for S2.
+Use Windows PowerShell 5.1 from the repository root. Run each database independently.
+
+```powershell
+powershell.exe -NoProfile -File .\backend\scripts\verify_s8.ps1 -SQLite
+powershell.exe -NoProfile -File .\backend\scripts\verify_s8.ps1
+```
+
+The second command prompts privately for local PostgreSQL 17 credentials. It tests only isolated schemas in plantguard_test on 127.0.0.1 port 5433 and reads the development revision. Both modes run Ruff, pip check, Alembic heads/history, OpenAPI checks, pytest, fresh migration, base seed and two demo seeds, health and authenticated HTTP on port 8000 or 8001. The current head is `s6_work_order_drafts`. See [S8](PR-S8.md) for exact commands, limitations and the separately confirmed upgrade procedure. Earlier milestone scripts pin older revisions.
+
+## Historical S2 verification
+
+This procedure applied to the S2 checkout and its 0005 database only.
 
 ~~~powershell
 powershell.exe -NoProfile -File .\backend\scripts\verify_s2.ps1
@@ -123,7 +134,7 @@ The verifier reads the revision and compares server-side fingerprints for all 17
 
 The HTTP test uses isolated fixture data, a loopback socket and the real application routes with the background scheduler disabled. The wrapper chooses free port 8000 or 8001 and leaves existing processes alone. For an offline check from backend with 8001 free, run `& $py -I -B scripts/verify_s2.py --sqlite`. Regular pytest uses an ephemeral port by default.
 
-No schema change is needed. Revision 0004 backfilled only unambiguous MAIN assignments. Revision 0005 remains the single head. The S1 and S3 host verification used the PostgreSQL JSON fallback. Native pgvector is optional. S2 excludes new work-order aliases, dashboard features, knowledge processing and frontend changes.
+Revision 0004 backfilled only unambiguous MAIN assignments. Revision 0005 was the S2 head. The S1 and S3 host verification used the PostgreSQL JSON fallback. Native pgvector is optional.
 
 ## S3 asset reads
 

@@ -146,7 +146,11 @@ K2 · At fetch, origin/main and the local graph ended at 0005 and neither remote
 
 K7 · Use the current `auto_embed_closed_work_order(db, wo) -> None`, `summarize_part_history(db, wo) -> str | None` and `summarize_repair_compliance(db, wo) -> str | None` hooks. Keep AI fields null while unconfigured. Populate recent_runs only from scoped persisted records after consumer review. No provider, retrieval or orchestration changes are included.
 
-## Verification record
+## Independent S8 verification
+
+See [PR-S8](PR-S8.md) for current results. PASS on SQLite with 122 active tests, the authenticated Uvicorn lifecycle, all 45 frontend tests and four-role Chrome verification. A real telemetry_point reached the typed adapter through Vite. Dashboard loopback median, P95 and maximum were 11.25, 12.77 and 13.48 ms. Duplicate metric keys and JSON booleans now return 422 on upload. PostgreSQL remains BLOCKED at private authentication. The development upgrade was NOT RUN. Use the S8 host verifier in place of the historical instructions below.
+
+## Historical verification record at dcf0a1d
 
 PowerShell from the repository root. The backend commands use the existing virtual environment. No development database is required.
 
@@ -190,7 +194,7 @@ git diff --cached --check
 
 S3 migration assertions retain the 0005 checks and now verify its exact successor. S2 tests check all nine counts, use a supported NIS metric and an inspection alert for conversion, and compare downloaded bytes to valid PNG input. Phase D now checks human QA text and a null AI summary separately. Negative fixtures cover invalid signatures, empty, oversized and wrong-format uploads, rollback and unauthorized download. No test cases were removed.
 
-### Remaining checks
+### Original follow-up list superseded by PR-S8
 
 1. On a confirmed host with the isolated PostgreSQL 17 instance available and authorized local authentication, repeat the guarded test from backend in a fresh PowerShell process. The first command below was attempted and blocked at connection. Run the second after the first succeeds. Use only plantguard_test on 127.0.0.1 port 5433 with the existing generated-schema safeguards.
 
