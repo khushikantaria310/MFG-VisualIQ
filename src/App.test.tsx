@@ -1,10 +1,15 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppRoutes } from '@/App';
 import { NAVIGATION_ITEMS } from '@/app/navigation';
+import { dashboardFixture } from '@/test/dashboardFixture';
+
+function response(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), { status });
+}
 
 function renderAt(path = '/') {
   return render(
@@ -14,9 +19,18 @@ function renderAt(path = '/') {
   );
 }
 
+beforeEach(() => {
+  vi.stubGlobal('fetch', vi.fn(async () => response(dashboardFixture())));
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
 describe('VisualIQ application shell routes', () => {
-  it('renders all product modules in the primary navigation in the documented order', () => {
+  it('renders all product modules in the primary navigation in the documented order', async () => {
     renderAt();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Overview' }),
+    ).toBeInTheDocument();
 
     const nav = screen.getByRole('navigation', {
       name: 'Primary navigation',
@@ -33,7 +47,9 @@ describe('VisualIQ application shell routes', () => {
   });
 
   it.each(
-    NAVIGATION_ITEMS.filter((item) => item.id !== 'assets').map((item) => [item.label, item.path] as const),
+    NAVIGATION_ITEMS.filter(
+      (item) => item.id !== 'assets' && item.id !== 'overview',
+    ).map((item) => [item.label, item.path] as const),
   )('renders the %s shell placeholder at %s', (label, path) => {
     renderAt(path);
 
@@ -70,15 +86,18 @@ describe('VisualIQ application shell routes', () => {
     await user.click(screen.getByRole('link', { name: 'Back to Overview' }));
 
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Overview' }),
+      await screen.findByRole('heading', { level: 1, name: 'Overview' }),
     ).toBeInTheDocument();
   });
 
-  it('always displays the global demo data label', () => {
+  it('always displays the global demo data label', async () => {
     renderAt();
 
     expect(
-      screen.getByText('Demo data — not live plant telemetry'),
+      await screen.findByRole('heading', { level: 1, name: 'Overview' }),
     ).toBeInTheDocument();
+    expect(
+      screen.getAllByText('Demo data — not live plant telemetry').length,
+    ).toBeGreaterThan(0);
   });
 });

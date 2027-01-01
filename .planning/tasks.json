@@ -167,9 +167,9 @@
       "title": "Overview dashboard",
       "owner": "Pragathi",
       "deps": ["S7"],
-      "status": "todo",
-      "evidence": "",
-      "note": "Module page is a placeholder in P1"
+      "status": "done",
+      "evidence": "PR #13",
+      "note": "Overview dashboard verified from S7 contract fixture: 52/52 frontend tests, typecheck, lint, build; live browser/backend run pending"
     },
     {
       "id": "P3",

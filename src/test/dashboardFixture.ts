@@ -1,0 +1,85 @@
+import type { Dashboard } from '@/api/dashboard';
+
+export function dashboardFixture(
+  overrides: Partial<Dashboard> = {},
+): Dashboard {
+  return {
+    is_demo: true,
+    demo_notice: 'Demo data — not live plant telemetry',
+    plant_id: null,
+    setup: {
+      has_team: true,
+      has_asset_types_ready: true,
+      has_assets: true,
+      has_rules: true,
+      all_done: true,
+    },
+    counts: {
+      users: 4,
+      plants: 2,
+      asset_types: 3,
+      assets: 3,
+      active_rules: 7,
+      open_alerts: 3,
+      open_work_orders: 4,
+      pending_approvals: 2,
+      documents: 4,
+    },
+    status_breakdown: {
+      assets: { active: 3, inactive: 0 },
+      work_orders: {
+        DRAFT: 1,
+        PENDING_APPROVAL: 2,
+        OPEN: 1,
+        AUTO_APPROVED: 0,
+        IN_PROGRESS: 1,
+        ON_HOLD: 1,
+        SUBMITTED_QA: 0,
+        CLOSED: 4,
+        DISMISSED: 0,
+      },
+      alerts: {
+        EMERGENCY_4H: 1,
+        WARNING_24H_AUTO: 1,
+        INSPECTION_ALERT: 1,
+      },
+    },
+    recent_activity: [
+      {
+        id: 2,
+        org_id: 1,
+        plant_id: 2,
+        user_id: 3,
+        user_name: 'Asha Rao',
+        user_email: 'asha@example.test',
+        action: 'approved',
+        entity: 'work_order',
+        entity_id: 12,
+        summary: 'Work order — approved',
+        details_json: null,
+        created_at: '2026-12-30T10:15:00Z',
+      },
+      {
+        id: 1,
+        org_id: 1,
+        plant_id: null,
+        user_id: null,
+        user_name: 'System',
+        user_email: null,
+        action: 'seeded',
+        entity: 'asset',
+        entity_id: null,
+        summary: 'Asset — seeded',
+        details_json: null,
+        created_at: '2026-12-29T08:00:00Z',
+      },
+    ],
+    recent_runs: [],
+    quick_actions: [
+      { id: 'asset_explorer', label: 'Asset Explorer', route: '/assets' },
+      { id: 'knowledge_hub', label: 'Knowledge Hub', route: '/knowledge' },
+      { id: 'asset_studio', label: 'Asset Studio', route: '/studio' },
+    ],
+    ...overrides,
+  };
+}

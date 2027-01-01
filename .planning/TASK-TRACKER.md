@@ -4,7 +4,7 @@
 **Source of truth:** `.planning/tasks.json` (edit via `node scripts/task-tracker.mjs done <ID> --evidence "PR #N"`)  
 **Plan:** `.planning/PR-PLAN.md` · **Integration sequence:** `.planning/PR-PLAN.md#integration-sequence`
 
-Progress: **11/24 done** · 1 in progress · 12 not started
+Progress: **12/24 done** · 1 in progress · 11 not started
 
 ## Status legend
 
@@ -20,7 +20,6 @@ Progress: **11/24 done** · 1 in progress · 12 not started
 - **S8** — Foundation verification (Shaman) · SQLite + PostgreSQL 17 + browser/tool gates passed; final S8 recheck pending K2 stability (PR-S8.md). Re-run at P8
 - **K4** — Knowledge Hub UI (Khushi)
 - **K5** — Copilot provider and grounded response (Khushi) · Must land before K6 and K7 start
-- **P2** — Overview dashboard (Pragathi) · Module page is a placeholder in P1
 - **P3** — Asset Studio intake (Pragathi) · Module page is a placeholder in P1
 - **P6** — Integrations and Settings/About (Pragathi) · Module pages are placeholders in P1
 
@@ -45,7 +44,7 @@ Progress: **11/24 done** · 1 in progress · 12 not started
 | [ ] | **K7** | Explicit agent orchestrator and trace | Khushi | K5, S3, S6, S7 | ⬜ Not started | — | Critical path; unblocks P4, P5, K8 |
 | [ ] | **K8** | RAG evaluation and AI quality | Khushi | K5, K6, K7 | ⬜ Not started | — | Citation correctness, no-evidence, agent trace |
 | [x] | **P1** | VisualIQ shell and design system | Pragathi | S1 | ✅ Done | PR #3 |  |
-| [ ] | **P2** | Overview dashboard | Pragathi | S7 | ⬜ Not started | — | Module page is a placeholder in P1 |
+| [x] | **P2** | Overview dashboard | Pragathi | S7 | ✅ Done | PR #13 | Overview dashboard verified from S7 contract fixture: 52/52 frontend tests, typecheck, lint, build; live browser/backend run pending |
 | [ ] | **P3** | Asset Studio intake | Pragathi | S1 | ⬜ Not started | — | Module page is a placeholder in P1 |
 | [ ] | **P4** | Maintenance Center UI | Pragathi | S6, K7 | ⬜ Not started | — | Module page is a placeholder in P1 |
 | [ ] | **P5** | Trace visualization integration | Pragathi | K7 | ⬜ Not started | — | Module page is a placeholder in P1 |
