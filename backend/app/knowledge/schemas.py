@@ -10,6 +10,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 
+from app.schemas import DocumentOut
+
 DocumentKind = Literal["manual", "sop", "datasheet", "wiring", "other"]
 IngestionStatus = Literal["pending", "processing", "ready", "failed"]
 ApprovalStatus = Literal["approved", "draft", "archived"]
@@ -225,3 +227,14 @@ class KnowledgeSearchResponse(BaseModel):
     results: list[KnowledgeCitation]
     total: int = Field(ge=0)
     retrieval_mode: str = "hybrid_rrf"
+
+
+class KnowledgeDocumentPage(BaseModel):
+    """Scoped document listing for `GET /api/v1/knowledge/documents`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[DocumentOut]
+    total: int = Field(ge=0)
+    page: int = Field(ge=1)
+    page_size: int = Field(ge=1)
