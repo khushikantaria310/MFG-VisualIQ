@@ -149,9 +149,9 @@
       "title": "RAG evaluation and AI quality",
       "owner": "Khushi",
       "deps": ["K5", "K6", "K7"],
-      "status": "todo",
-      "evidence": "",
-      "note": "Citation correctness, no-evidence, agent trace"
+      "status": "done",
+      "evidence": "PR #17",
+      "note": "Golden RAG eval 8/8 (citation 1.0, abstention 1.0, trace 1.0); 152 backend + 83 frontend tests; retrieval evidence gating tightened"
     },
     {
       "id": "P1",
