@@ -1,10 +1,10 @@
 # MFG VisualIQ — Task Tracker
 
-**Last updated:** 2027-01-01  
+**Last updated:** 2027-01-02  
 **Source of truth:** `.planning/tasks.json` (edit via `node scripts/task-tracker.mjs done <ID> --evidence "PR #N"`)  
 **Plan:** `.planning/PR-PLAN.md` · **Integration sequence:** `.planning/PR-PLAN.md#integration-sequence`
 
-Progress: **19/24 done** · 1 in progress · 4 not started
+Progress: **21/24 done** · 1 in progress · 2 not started
 
 ## Status legend
 
@@ -18,8 +18,7 @@ Progress: **19/24 done** · 1 in progress · 4 not started
 ## Next up (all dependencies done)
 
 - **S8** — Foundation verification (Shaman) · SQLite + PostgreSQL 17 + browser/tool gates passed; final S8 recheck pending K2 stability (PR-S8.md). Re-run at P8
-- **P4** — Maintenance Center UI (Pragathi) · Module page is a placeholder in P1
-- **P5** — Trace visualization integration (Pragathi) · Module page is a placeholder in P1
+- **P7** — Cross-module UX integration (Pragathi)
 
 ## All tasks
 
@@ -44,8 +43,8 @@ Progress: **19/24 done** · 1 in progress · 4 not started
 | [x] | **P1** | VisualIQ shell and design system | Pragathi | S1 | ✅ Done | PR #3 |  |
 | [x] | **P2** | Overview dashboard | Pragathi | S7 | ✅ Done | PR #13 | Overview dashboard verified from S7 contract fixture: 52/52 frontend tests, typecheck, lint, build; live browser/backend run pending |
 | [x] | **P3** | Asset Studio intake | Pragathi | S1 | ✅ Done | PR #14 | Asset Studio verified: 139/139 backend tests, 75/75 frontend tests, typecheck, lint, build; simulated intake with local metadata persistence; live browser check pending |
-| [ ] | **P4** | Maintenance Center UI | Pragathi | S6, K7 | ⬜ Not started | — | Module page is a placeholder in P1 |
-| [ ] | **P5** | Trace visualization integration | Pragathi | K7 | ⬜ Not started | — | Module page is a placeholder in P1 |
+| [x] | **P4** | Maintenance Center UI | Pragathi | S6, K7 | ✅ Done | PR #18 | Maintenance Center UI at /maintenance verified: draft/edit/evidence/submit/approve/reject/hold/QA-close/technician/history with loading/empty/error/permission states; 96 frontend + 149 backend tests, typecheck, lint, build; live browser run pending |
+| [x] | **P5** | Trace visualization integration | Pragathi | K7 | ✅ Done | PR #18 | Bounded trace UI in Copilot answer flow verified: timeline/context cards/status/duration labels/summaries/sources and loading/error/retry/empty states; 96 frontend tests, typecheck, lint, build; live browser run pending |
 | [x] | **P6** | Integrations and Settings/About | Pragathi | S1 | ✅ Done | PR #14 | Integrations and Settings/About verified: 139/139 backend tests, 75/75 frontend tests, typecheck, lint, build; mock/configuration checks honest, local storage probe real; live browser check pending |
 | [ ] | **P7** | Cross-module UX integration | Pragathi | P1, P2, P3, P4, P5, P6, K4, K6 | ⬜ Not started | — |  |
 | [ ] | **P8** | Release docs and verification | Pragathi | all | ⬜ Not started | — | Final gate |

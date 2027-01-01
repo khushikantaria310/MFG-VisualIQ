@@ -1,7 +1,7 @@
 {
   "project": "MFG VisualIQ",
   "source": ".planning/PR-PLAN.md",
-  "updated": "2027-01-01",
+  "updated": "2027-01-02",
   "statuses": {
     "done": "✅ Done",
     "in_progress": "🟡 In progress",
@@ -185,18 +185,18 @@
       "title": "Maintenance Center UI",
       "owner": "Pragathi",
       "deps": ["S6", "K7"],
-      "status": "todo",
-      "evidence": "",
-      "note": "Module page is a placeholder in P1"
+      "status": "done",
+      "evidence": "PR #18",
+      "note": "Maintenance Center UI at /maintenance verified: draft/edit/evidence/submit/approve/reject/hold/QA-close/technician/history with loading/empty/error/permission states; 96 frontend + 149 backend tests, typecheck, lint, build; live browser run pending"
     },
     {
       "id": "P5",
       "title": "Trace visualization integration",
       "owner": "Pragathi",
       "deps": ["K7"],
-      "status": "todo",
-      "evidence": "",
-      "note": "Module page is a placeholder in P1"
+      "status": "done",
+      "evidence": "PR #18",
+      "note": "Bounded trace UI in Copilot answer flow verified: timeline/context cards/status/duration labels/summaries/sources and loading/error/retry/empty states; 96 frontend tests, typecheck, lint, build; live browser run pending"
     },
     {
       "id": "P6",
