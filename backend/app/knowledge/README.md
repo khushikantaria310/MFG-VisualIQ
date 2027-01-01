@@ -11,6 +11,10 @@ This package holds the K1 knowledge contracts and the K2 local ingestion pipelin
 - `embeddings.py` — K2 deterministic offline 768-dim hash embeddings (`deterministic-hash-768`).
 - `ingestion.py` — K2 pipeline behind `on_document_uploaded`: status transitions, chunk
   replacement, `indexed_at`, safe failures, PostgreSQL `search_tsv`.
+- `retrieval.py` — K3 scoped hybrid retrieval over ready+approved chunks: vector cosine
+  plus PostgreSQL tsquery/rank (SQLite lexical fallback), fused with RRF into
+  `KnowledgeCitation` results from persisted chunk IDs. Exposed at
+  `GET /api/v1/knowledge/search` (`app/routers/knowledge.py`).
 - `.planning/contracts/K1-knowledge-ingestion-contract.md` — authoritative schema,
   provenance/approval, scope, lifecycle, ingestion pipeline, and retrieval invariants.
 - `backend/app/documents/hooks.py` — S1/K2 `on_document_uploaded` hook scheduling ingestion.

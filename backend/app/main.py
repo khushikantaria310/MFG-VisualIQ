@@ -16,6 +16,7 @@ from app.routers import (
     auth,
     dashboard,
     documents,
+    knowledge,
     plans,
     plants,
     rules,
@@ -66,6 +67,7 @@ app.include_router(plans.router, prefix="/api/v1")
 app.include_router(plants.router, prefix="/api/v1")
 app.include_router(asset_types.router, prefix="/api/v1")
 app.include_router(documents.router, prefix="/api/v1")
+app.include_router(knowledge.router, prefix="/api/v1")
 app.include_router(assets.router, prefix="/api/v1")
 app.include_router(rules.router, prefix="/api/v1")
 app.include_router(dashboard.router, prefix="/api/v1")
