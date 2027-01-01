@@ -20,11 +20,29 @@ This package holds the K1 knowledge contracts and the K2 local ingestion pipelin
 - `app/copilot/` — K5 grounded Copilot provider boundary (`providers.py`), service
   (`service.py`) and `POST /api/v1/copilot/chat` (`app/routers/copilot.py`): local
   deterministic mode answers only from retrieved approved citations or abstains.
+- `app/agents/` — K7 bounded orchestrator (`orchestrator.py`), typed step/run contracts
+  (`schemas.py`), and local scoped run store (`store.py`) for `GET /api/v1/copilot/runs/{run_id}`.
+- `evaluation.py` + `scripts/eval_rag.py` — K8 golden-question evaluation (8 cases across
+  plant/asset-type/part/asset contexts, draft exclusion, unmatched/out-of-scope
+  abstention, citation correctness and agent trace checks).
 - `.planning/contracts/K1-knowledge-ingestion-contract.md` — authoritative schema,
   provenance/approval, scope, lifecycle, ingestion pipeline, and retrieval invariants.
 - `backend/app/documents/hooks.py` — S1/K2 `on_document_uploaded` hook scheduling ingestion.
 
-Retrieval, Copilot, and agent behavior arrive in later K-tasks (K3–K8).
+## K8 evaluation
+
+Run the golden-question evaluation against an isolated temporary SQLite database:
+
+~~~bash
+cd backend
+python -m scripts.eval_rag --report /tmp/rag-eval-report.json
+~~~
+
+The report scores citation correctness (persisted ready+approved chunk IDs, verbatim
+excerpts, scoped visibility, expected source hit), abstention with empty citations and
+sections, and bounded agent-trace checks (fixed step keys, simulated-duration labels,
+source refs, optional maintenance draft boundary). Thresholds are 100% on every metric
+with zero work orders created.
 
 ## System of record
 

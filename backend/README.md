@@ -161,3 +161,14 @@ The generated [OpenAPI subset](../.planning/contracts/openapi-assets.json) inclu
 ~~~powershell
 & $py -m scripts.export_assets
 ~~~
+
+## K8 golden RAG evaluation
+
+Run the evaluation on an isolated temporary SQLite database (no development database or cloud keys required):
+
+~~~powershell
+Set-Location backend
+& $py -m scripts.eval_rag --report .\rag-eval-report.json
+~~~
+
+The script prints per-case PASS/FAIL lines, scores citation correctness, expected source hits, abstention, and bounded agent-trace checks, and exits non-zero on any regression. Current synthetic demo corpus result: 8/8 cases, all metrics 1.0, zero work orders created.

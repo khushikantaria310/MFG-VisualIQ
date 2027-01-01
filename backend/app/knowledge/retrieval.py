@@ -13,7 +13,18 @@ from app.scope import visible_documents
 RRF_K = 60
 MAX_CANDIDATES = 2000
 MAX_EXCERPT_CHARS = 500
+MIN_LEXICAL_COVERAGE = 0.5
+MIN_VECTOR_ONLY_SIMILARITY = 0.5
 TOKEN_RE_CHARS = set("abcdefghijklmnopqrstuvwxyz0123456789")
+STOPWORDS = frozenset(
+    {
+        "a", "an", "the", "and", "or", "of", "to", "in", "on", "for", "is", "are", "was",
+        "were", "be", "by", "with", "at", "as", "it", "this", "that", "what", "how",
+        "when", "where", "which", "who", "why", "should", "could", "would", "can", "do",
+        "does", "did", "from", "after", "before", "if", "then", "than", "its", "their",
+        "every", "each", "not", "no", "must", "may", "might", "about",
+    }
+)
 
 
 def _tokens(text: str) -> list[str]:
@@ -36,30 +47,40 @@ def _cosine(left: list[float] | None, right: list[float]) -> float:
     return float(sum(a * b for a, b in zip(left, right)))
 
 
+def _content_tokens(text: str) -> set[str]:
+    return {token for token in _tokens(text) if token not in STOPWORDS}
+
+
+def _lexical_coverage(chunk_text: str, query_tokens: set[str]) -> float:
+    if not query_tokens:
+        return 0.0
+    return len(query_tokens & _content_tokens(chunk_text)) / len(query_tokens)
+
+
 def _lexical_scores_sqlite(rows, query: str) -> dict[int, float]:
-    query_tokens = set(_tokens(query))
+    query_tokens = _content_tokens(query)
     if not query_tokens:
         return {}
-    lowered_query = " ".join(query.split()).lower()
     scores: dict[int, float] = {}
     for chunk, _ in rows:
-        chunk_tokens = set(_tokens(chunk.chunk_text))
-        overlap = len(query_tokens & chunk_tokens) / len(query_tokens)
-        if lowered_query and lowered_query in " ".join(chunk.chunk_text.split()).lower():
-            overlap = max(overlap, 1.0)
-        if overlap > 0:
-            scores[chunk.id] = overlap
+        coverage = _lexical_coverage(chunk.chunk_text, query_tokens)
+        if coverage >= MIN_LEXICAL_COVERAGE:
+            scores[chunk.id] = coverage
     return scores
 
 
-def _lexical_scores_postgres(db: Session, chunk_ids: list[int], query: str) -> dict[int, float]:
+def _lexical_scores_postgres(db: Session, rows, query: str) -> dict[int, float]:
+    query_tokens = _content_tokens(query)
     scores: dict[int, float] = {}
-    if not chunk_ids:
+    if not query_tokens or not rows:
         return scores
+    row_by_id = {chunk.id: chunk for chunk, _ in rows}
+    chunk_ids = list(row_by_id)
     ts_query = func.plainto_tsquery("english", query)
+    ranks: dict[int, float] = {}
     for start in range(0, len(chunk_ids), 500):
         batch = chunk_ids[start : start + 500]
-        rows = db.execute(
+        result = db.execute(
             select(
                 DocChunk.id,
                 func.ts_rank(DocChunk.search_tsv, ts_query).label("rank"),
@@ -68,9 +89,13 @@ def _lexical_scores_postgres(db: Session, chunk_ids: list[int], query: str) -> d
                 DocChunk.search_tsv.op("@@")(ts_query),
             )
         ).all()
-        for chunk_id, rank in rows:
+        for chunk_id, rank in result:
             if rank is not None and float(rank) > 0:
-                scores[chunk_id] = float(rank)
+                ranks[chunk_id] = float(rank)
+    for chunk_id, chunk in row_by_id.items():
+        coverage = _lexical_coverage(chunk.chunk_text, query_tokens)
+        if coverage >= MIN_LEXICAL_COVERAGE:
+            scores[chunk_id] = ranks.get(chunk_id, coverage)
     return scores
 
 
@@ -136,7 +161,7 @@ def search_knowledge(
     part: TypePart | None = None,
 ) -> list[KnowledgeCitation]:
     """Return RRF-ranked citations from approved, ready chunks within scope."""
-    query_tokens = _tokens(query)
+    query_tokens = _content_tokens(query)
     if not query_tokens:
         return []
 
@@ -151,19 +176,30 @@ def search_knowledge(
     if not rows:
         return []
 
-    query_vector = embed_text(query)
-    vector_ranked = []
-    for chunk, document in rows:
-        score = _cosine(chunk.embedding, query_vector)
-        if score > 0:
-            vector_ranked.append((chunk, document, score))
-    vector_ranked.sort(key=lambda item: (-item[2], item[0].id))
-
     dialect = db.get_bind().dialect.name
     if dialect == "postgresql":
-        lexical_scores = _lexical_scores_postgres(db, [chunk.id for chunk, _ in rows], query)
+        lexical_scores = _lexical_scores_postgres(db, rows, query)
     else:
         lexical_scores = _lexical_scores_sqlite(rows, query)
+
+    query_vector = embed_text(query)
+    vector_scores = {
+        chunk.id: _cosine(chunk.embedding, query_vector) for chunk, _ in rows
+    }
+    # With deterministic hash embeddings, unrelated queries can produce small
+    # collision similarities. Require meaningful lexical coverage or a strong
+    # vector match so insufficient evidence abstains instead of citing noise.
+    eligible_ids = set(lexical_scores) | {
+        chunk_id
+        for chunk_id, score in vector_scores.items()
+        if score >= MIN_VECTOR_ONLY_SIMILARITY
+    }
+    vector_ranked = [
+        (chunk, document, vector_scores[chunk.id])
+        for chunk, document in rows
+        if chunk.id in eligible_ids and vector_scores[chunk.id] > 0
+    ]
+    vector_ranked.sort(key=lambda item: (-item[2], item[0].id))
     row_by_id = {chunk.id: (chunk, document) for chunk, document in rows}
     lexical_ranked = sorted(
         ((row_by_id[chunk_id][0], row_by_id[chunk_id][1], score) for chunk_id, score in lexical_scores.items()),
