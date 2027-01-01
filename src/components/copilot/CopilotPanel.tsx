@@ -1,9 +1,16 @@
 import { useId, useState, type FormEvent } from 'react';
 import { Bot, FileText, Send, ShieldAlert } from 'lucide-react';
 
-import { askCopilot, copilotErrorMessage, type CopilotChatResult } from '@/api/copilot';
+import {
+  askCopilot,
+  copilotErrorMessage,
+  copilotTraceErrorMessage,
+  useCopilotRun,
+  type CopilotChatResult,
+} from '@/api/copilot';
 import type { CopilotContext } from '@/components/assets/CopilotContextSlot';
 import { PROVENANCE_LABELS } from '@/api/knowledge';
+import { TracePanel } from '@/components/trace/TracePanel';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
@@ -22,6 +29,7 @@ export function CopilotPanel({ context = null, compact = false }: CopilotPanelPr
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<CopilotChatResult | null>(null);
   const [lastQuestion, setLastQuestion] = useState<string | null>(null);
+  const trace = useCopilotRun(result?.run_id ?? null);
 
   async function ask(text: string) {
     const clean = text.trim();
@@ -118,11 +126,12 @@ export function CopilotPanel({ context = null, compact = false }: CopilotPanelPr
       )}
 
       {result && (
-        <div
-          role="region"
-          aria-label="Copilot answer"
-          className="space-y-3 rounded-lg border border-line bg-panel px-4 py-3 text-sm"
-        >
+        <div className="space-y-4">
+          <div
+            role="region"
+            aria-label="Copilot answer"
+            className="space-y-3 rounded-lg border border-line bg-panel px-4 py-3 text-sm"
+          >
           <p className="text-xs text-ink-subtle">
             Run <span className="font-mono">{result.run_id.slice(0, 8)}</span> ·{' '}
             {result.mode_label} · {result.context?.asset_name ?? 'No asset context'}
@@ -249,6 +258,41 @@ export function CopilotPanel({ context = null, compact = false }: CopilotPanelPr
                 </div>
               )}
             </>
+          )}
+          </div>
+
+          {!trace.data && !trace.error ? (
+            <div
+              role="status"
+              aria-label="Agent trace loading"
+              className="rounded-lg border border-line bg-panel px-4 py-3 text-sm text-ink-muted"
+            >
+              Loading bounded agent trace…
+            </div>
+          ) : trace.data ? (
+            <TracePanel run={trace.data} compact={compact} />
+          ) : (
+            <section
+              aria-label="Agent trace unavailable"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-danger/30 bg-danger/5 px-4 py-3"
+            >
+              <div>
+                <h3 className="text-sm font-semibold text-ink">
+                  Bounded agent trace unavailable
+                </h3>
+                <p role="alert" className="mt-1 text-sm text-danger">
+                  {copilotTraceErrorMessage(trace.error)}
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={trace.retry}
+              >
+                Retry trace
+              </Button>
+            </section>
           )}
         </div>
       )}

@@ -39,6 +39,45 @@ export interface CopilotChatPayload {
   top_k?: number;
 }
 
+export type AgentStepStatus = 'completed' | 'abstained' | 'skipped' | 'failed';
+
+export type AgentStepKey =
+  | 'asset_context'
+  | 'knowledge_retrieval'
+  | 'diagnostic_assistant'
+  | 'parts_lookup'
+  | 'maintenance_draft';
+
+export interface AgentStepOut {
+  key: AgentStepKey;
+  title: string;
+  status: AgentStepStatus;
+  simulated_duration_ms: number;
+  duration_label: string;
+  summary: string;
+  source_refs: string[];
+  sources: KnowledgeCitation[];
+}
+
+export interface CopilotRunOut {
+  run_id: string;
+  mode: 'local_deterministic';
+  mode_label: string;
+  provider: string;
+  simulated: boolean;
+  bounded: boolean;
+  created_at: string;
+  message: string;
+  grounded: boolean;
+  abstained: boolean;
+  answer: string;
+  citations: KnowledgeCitation[];
+  sections: CopilotSections;
+  follow_ups: string[];
+  context: CopilotContextOut | null;
+  steps: AgentStepOut[];
+}
+
 export interface CopilotAsset {
   id: number;
   name: string;
@@ -75,6 +114,12 @@ export function useCopilotComponents(assetId: number | null) {
   );
 }
 
+export function useCopilotRun(runId: string | null) {
+  return useResource<CopilotRunOut>(
+    runId ? `copilot/runs/${encodeURIComponent(runId)}` : null,
+  );
+}
+
 export function copilotErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 401) return 'Sign in to use the Copilot.';
@@ -85,6 +130,22 @@ export function copilotErrorMessage(error: unknown): string {
     }
     if (error.status === 404) return 'The selected asset or component could not be found.';
     if (error.status === 422) return 'Check the question and selected context, then try again.';
+    return error.message;
+  }
+  return 'Backend offline or unreachable.';
+}
+
+export function copilotTraceErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 401) return 'Sign in to view the bounded agent trace.';
+    if (error.status === 403) {
+      return error.code === 'forbidden_plant'
+        ? 'This plant is outside your assigned scope.'
+        : 'You do not have permission to view this agent trace.';
+    }
+    if (error.status === 404) {
+      return 'The agent trace for this run could not be found.';
+    }
     return error.message;
   }
   return 'Backend offline or unreachable.';
