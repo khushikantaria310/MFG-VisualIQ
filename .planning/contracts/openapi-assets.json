@@ -854,6 +854,17 @@
             ],
             "title": "Component Id"
           },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
           "file_name": {
             "title": "File Name",
             "type": "string"

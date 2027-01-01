@@ -239,6 +239,7 @@ class DocumentOut(BaseModel):
     file_name: str
     size_bytes: int
     status: str = "ready"
+    error_message: str | None = None
     revision: str = "1.0"
     approval_status: str = "approved"
     provenance: str = "real_public"

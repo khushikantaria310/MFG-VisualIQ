@@ -59,6 +59,7 @@ def doc_to_out(db: Session, doc: Document) -> DocumentOut:
         file_name=doc.file_name,
         size_bytes=doc.size_bytes,
         status=doc.status,
+        error_message=doc.error_message,
         revision=doc.revision,
         approval_status=doc.approval_status,
         provenance=doc.provenance,

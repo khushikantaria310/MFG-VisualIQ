@@ -117,6 +117,9 @@ class KnowledgeDocument(BaseModel):
     provenance: DocumentProvenance = "real_public"
     uploaded_by: int | None = None
     uploaded_at: datetime
+    approved_by: int | None = None
+    approved_at: datetime | None = None
+    indexed_at: datetime | None = None
 
     @computed_field
     @property
