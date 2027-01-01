@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import (
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -51,6 +52,9 @@ class Document(Base):
     )  # real_public | synthetic
     uploaded_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    approved_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    indexed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     asset_type: Mapped["AssetType | None"] = relationship(back_populates="documents")
     type_part: Mapped["TypePart | None"] = relationship(back_populates="documents")
@@ -64,6 +68,14 @@ class Document(Base):
 
 class DocChunk(Base):
     __tablename__ = "doc_chunks"
+    __table_args__ = (
+        Index(
+            "uq_doc_chunks_document_id_chunk_index",
+            "document_id",
+            "chunk_index",
+            unique=True,
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     document_id: Mapped[int] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), nullable=False, index=True)

@@ -27,8 +27,10 @@ from scripts.sync_s4_s5 import DATA, DATABASE, REVISION, MACHINES, Blocked, back
 from tests.s1_target import PG_TEST_URL
 
 ROOT = Path(__file__).resolve().parents[1]
-HEAD = "s6_work_order_drafts"
+S6 = "s6_work_order_drafts"
+HEAD = "0006_knowledge_contract_fields"
 REVIEWED = "418d84578c47440a94ff1e92bed013ce01719522dc6b5b58cb7c317a17d5669f"
+REVIEWED_K2 = "98ebd7c7881558754b8ca018186606c0b5b8a0b1eb3db24841481340c9e8bef9"
 TEST = "plantguard_test"
 
 
@@ -36,11 +38,21 @@ def graph():
     cfg = Config(str(ROOT / "alembic.ini"))
     cfg.set_main_option("script_location", str(ROOT / "alembic").replace("%", "%%"))
     scripts = ScriptDirectory.from_config(cfg)
-    check(scripts.get_heads() == [HEAD], "Expected one S6 head. Review K2 ancestry.")
+    check(scripts.get_heads() == [HEAD], "Expected one K2 head. Review migration ancestry.")
     pending = list(scripts.iterate_revisions(HEAD, REVISION))
-    check(len(pending) == 1 and pending[0].down_revision == REVISION, "Unexpected migration chain")
-    source = Path(pending[0].path).read_text(encoding="utf8")
+    check(
+        len(pending) == 2
+        and pending[0].down_revision == S6
+        and pending[1].down_revision == REVISION,
+        "Unexpected migration chain",
+    )
+    source = Path(pending[1].path).read_text(encoding="utf8")
     check(hashlib.sha256(source.encode()).hexdigest() == REVIEWED, "S6 migration changed. Review required.")
+    source_k2 = Path(pending[0].path).read_text(encoding="utf8")
+    check(
+        hashlib.sha256(source_k2.encode()).hexdigest() == REVIEWED_K2,
+        "K2 migration changed. Review required.",
+    )
     return cfg
 
 
@@ -55,7 +67,7 @@ def identity(db, name, schema="public"):
 
 def revision(db):
     rows = db.scalars(text("SELECT version_num FROM public.alembic_version")).all()
-    check(rows in ([REVISION], [HEAD]), "Expected development at 0005 or S6 only")
+    check(rows in ([REVISION], [S6], [HEAD]), "Expected development at 0005, S6 or K2 only")
     return rows[0]
 
 

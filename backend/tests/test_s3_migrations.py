@@ -19,7 +19,8 @@ def test_populated_upgrade_and_disposable_downgrade(isolated_url):
     cfg = Config(str(root / "alembic.ini"))
     cfg.set_main_option("script_location", str(root / "alembic"))
     graph = ScriptDirectory.from_config(cfg)
-    assert graph.get_heads() == ["s6_work_order_drafts"]
+    assert graph.get_heads() == ["0006_knowledge_contract_fields"]
+    assert graph.get_revision("0006_knowledge_contract_fields").down_revision == "s6_work_order_drafts"
     assert graph.get_revision("s6_work_order_drafts").down_revision == S3
     command.upgrade(cfg, S1)
     engine = create_engine(isolated_url)
