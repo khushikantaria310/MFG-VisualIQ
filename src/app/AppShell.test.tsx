@@ -1,9 +1,10 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AppRoutes } from '@/App';
+import { dashboardFixture } from '@/test/dashboardFixture';
 
 function renderAt(path = '/') {
   return render(
@@ -12,6 +13,8 @@ function renderAt(path = '/') {
     </MemoryRouter>,
   );
 }
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('AppShell interactions', () => {
   it('provides a skip link to the main content landmark', () => {
@@ -89,6 +92,25 @@ describe('AppShell interactions', () => {
   });
 
   it('navigates from the mobile drawer and closes it', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = input.toString();
+        const data = url.endsWith('/dashboard')
+          ? dashboardFixture()
+          : url.endsWith('/auth/me')
+            ? {
+                id: 3,
+                org_id: 1,
+                plant_id: 1,
+                email: 'technician@example.com',
+                full_name: 'Technician',
+                role: 'technician',
+              }
+            : { items: [] };
+        return new Response(JSON.stringify(data), { status: 200 });
+      }),
+    );
     const user = userEvent.setup();
     renderAt();
 
@@ -106,7 +128,7 @@ describe('AppShell interactions', () => {
       screen.queryByRole('dialog', { name: 'Navigation' }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Asset Studio' }),
+      await screen.findByRole('heading', { level: 1, name: 'Asset Studio' }),
     ).toBeInTheDocument();
   });
 });

@@ -176,9 +176,9 @@
       "title": "Asset Studio intake",
       "owner": "Pragathi",
       "deps": ["S1"],
-      "status": "todo",
-      "evidence": "",
-      "note": "Module page is a placeholder in P1"
+      "status": "done",
+      "evidence": "PR #14",
+      "note": "Asset Studio verified: 139/139 backend tests, 75/75 frontend tests, typecheck, lint, build; simulated intake with local metadata persistence; live browser check pending"
     },
     {
       "id": "P4",
@@ -203,9 +203,9 @@
       "title": "Integrations and Settings/About",
       "owner": "Pragathi",
       "deps": ["S1"],
-      "status": "todo",
-      "evidence": "",
-      "note": "Module pages are placeholders in P1"
+      "status": "done",
+      "evidence": "PR #14",
+      "note": "Integrations and Settings/About verified: 139/139 backend tests, 75/75 frontend tests, typecheck, lint, build; mock/configuration checks honest, local storage probe real; live browser check pending"
     },
     {
       "id": "P7",

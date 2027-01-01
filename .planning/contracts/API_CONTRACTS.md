@@ -10,6 +10,7 @@ These are boundaries, not implementation claims. Owners must keep schemas typed 
 - `GET /api/v1/assets/{asset_id}`
 - `GET /api/v1/assets/{asset_id}/components`
 - `POST /api/v1/asset-jobs`
+- `GET /api/v1/asset-jobs`
 - `GET /api/v1/asset-jobs/{job_id}`
 - `GET/POST/DELETE /api/v1/knowledge/documents`
 - `GET /api/v1/knowledge/search`
@@ -20,6 +21,7 @@ These are boundaries, not implementation claims. Owners must keep schemas typed 
 - `POST /api/v1/work-orders/{id}/reject`
 - `GET /api/v1/integrations`
 - `POST /api/v1/integrations/{id}/test`
+- `GET /api/v1/settings/about`
 
 ## Non-negotiable response rules
 

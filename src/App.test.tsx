@@ -48,7 +48,7 @@ describe('VisualIQ application shell routes', () => {
 
   it.each(
     NAVIGATION_ITEMS.filter(
-      (item) => item.id !== 'assets' && item.id !== 'overview',
+      (item) => !['assets', 'overview', 'studio', 'integrations', 'settings'].includes(item.id),
     ).map((item) => [item.label, item.path] as const),
   )('renders the %s shell placeholder at %s', (label, path) => {
     renderAt(path);

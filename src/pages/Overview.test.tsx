@@ -100,16 +100,14 @@ it('renders seeded metrics, status breakdowns, activity, quick actions and demo 
   const assetsLink = within(actions).getByRole('link', { name: /Asset Explorer/ });
   expect(assetsLink).toHaveAttribute('href', '/assets');
   expect(assetsLink).not.toHaveTextContent('Module pending');
-  for (const [name, route] of [
-    ['Knowledge Hub', '/knowledge'],
-    ['Asset Studio', '/studio'],
-  ] as const) {
-    const link = within(actions).getByRole('link', {
-      name: new RegExp(name),
-    });
-    expect(link).toHaveAttribute('href', route);
-    expect(link).toHaveTextContent('Module pending');
-  }
+  const studioLink = within(actions).getByRole('link', { name: /Asset Studio/ });
+  expect(studioLink).toHaveAttribute('href', '/studio');
+  expect(studioLink).not.toHaveTextContent('Module pending');
+  const knowledgeLink = within(actions).getByRole('link', {
+    name: /Knowledge Hub/,
+  });
+  expect(knowledgeLink).toHaveAttribute('href', '/knowledge');
+  expect(knowledgeLink).toHaveTextContent('Module pending');
 
   expect(
     screen.getByText('No Copilot or agent runs recorded in this scope yet.'),

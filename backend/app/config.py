@@ -37,6 +37,12 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
     AUTH_COOKIE_NAME: str = "cmms_session"
     REFRESH_COOKIE_NAME: str = "cmms_refresh"
+    AZURE_OPENAI_ENDPOINT: str | None = None
+    AZURE_OPENAI_API_KEY: str | None = None
+    AZURE_OPENAI_API_VERSION: str | None = None
+    AZURE_OPENAI_DEPLOYMENT: str | None = None
+    AZURE_AI_SEARCH_ENDPOINT: str | None = None
+    AZURE_AI_SEARCH_API_KEY: str | None = None
 
     @field_validator("SECRET_KEY", mode="before")
     @classmethod
