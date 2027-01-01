@@ -4,7 +4,7 @@ import pymupdf
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, inspect, select
+from sqlalchemy import MetaData, create_engine, inspect, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -13,7 +13,7 @@ from app.documents.hooks import on_document_uploaded
 from app.knowledge.chunking import chunk_pages
 from app.knowledge.embeddings import HASH_EMBEDDING_MODEL, embed_text
 from app.knowledge.schemas import CHUNK_MAX_CHARS, EMBEDDING_DIM, ExtractedPage
-from app.models import DocChunk, Document
+from app.models import DocChunk, Document, utcnow
 
 
 def _signup_admin(client: TestClient) -> int:
@@ -38,7 +38,10 @@ def _upload(client: TestClient, plant_id: int, name: str, content: bytes, mime: 
 
 
 def _db(isolated_url: str) -> Session:
-    engine = create_engine(isolated_url, connect_args={"check_same_thread": False})
+    if isolated_url.startswith("sqlite"):
+        engine = create_engine(isolated_url, connect_args={"check_same_thread": False})
+    else:
+        engine = create_engine(isolated_url, pool_pre_ping=True)
     return Session(engine)
 
 
@@ -88,7 +91,11 @@ def test_txt_upload_ingests_chunks_and_metadata(client: TestClient, isolated_url
     assert chunk.embedding_model == HASH_EMBEDDING_MODEL
     assert chunk.embedding_dim == EMBEDDING_DIM
     assert len(chunk.embedding) == EMBEDDING_DIM
-    assert chunk.search_tsv is None
+    if isolated_url.startswith("postgresql"):
+        assert chunk.search_tsv is not None
+        assert "iso" in str(chunk.search_tsv)
+    else:
+        assert chunk.search_tsv is None
 
 
 def test_markdown_chunking_tables_sections_and_idempotent_reingest(client: TestClient, isolated_url):
@@ -223,29 +230,37 @@ def test_k2_migration_preserves_documents_and_enforces_unique_chunks(isolated_ur
     command.upgrade(cfg, "s6_work_order_drafts")
     engine = create_engine(isolated_url)
     try:
+        old = MetaData()
+        old.reflect(engine)
+        now = utcnow()
         with engine.begin() as conn:
-            plan_id = conn.exec_driver_sql(
-                "INSERT INTO plans (name) VALUES ('Basic') RETURNING id"
-            ).scalar_one()
-            org_id = conn.exec_driver_sql(
-                "INSERT INTO organizations (name, plan_id) VALUES ('Legacy Org', ?) RETURNING id",
-                (plan_id,),
-            ).scalar_one()
-            plant_id = conn.exec_driver_sql(
-                "INSERT INTO plants (org_id, code, name) VALUES (?, 'MAIN', 'Main') RETURNING id",
-                (org_id,),
-            ).scalar_one()
-            doc_id = conn.exec_driver_sql(
-                "INSERT INTO documents (org_id, plant_id, title, kind, file_name, file_path, size_bytes, "
-                "status, revision, approval_status, provenance, uploaded_at) "
-                "VALUES (?, ?, 'Legacy doc', 'manual', 'legacy.txt', 'legacy.txt', 10, 'ready', '1.0', "
-                "'approved', 'synthetic', CURRENT_TIMESTAMP) RETURNING id",
-                (org_id, plant_id),
-            ).scalar_one()
-            conn.exec_driver_sql(
-                "INSERT INTO doc_chunks (document_id, chunk_index, chunk_text, created_at) "
-                "VALUES (?, 0, 'Legacy chunk', CURRENT_TIMESTAMP)",
-                (doc_id,),
+            def add(table: str, **values):
+                return conn.execute(old.tables[table].insert().values(**values)).inserted_primary_key[0]
+
+            plan_id = add("plans", name="Basic")
+            org_id = add("organizations", name="Legacy Org", plan_id=plan_id)
+            plant_id = add("plants", org_id=org_id, code="MAIN", name="Main")
+            doc_id = add(
+                "documents",
+                org_id=org_id,
+                plant_id=plant_id,
+                title="Legacy doc",
+                kind="manual",
+                file_name="legacy.txt",
+                file_path="legacy.txt",
+                size_bytes=10,
+                status="ready",
+                revision="1.0",
+                approval_status="approved",
+                provenance="synthetic",
+                uploaded_at=now,
+            )
+            add(
+                "doc_chunks",
+                document_id=doc_id,
+                chunk_index=0,
+                chunk_text="Legacy chunk",
+                created_at=now,
             )
         command.upgrade(cfg, "head")
         inspector = inspect(engine)
@@ -253,20 +268,33 @@ def test_k2_migration_preserves_documents_and_enforces_unique_chunks(isolated_ur
         assert {"approved_by", "approved_at", "indexed_at"}.issubset(doc_columns)
         indexes = {index["name"]: index for index in inspector.get_indexes("doc_chunks")}
         assert indexes["uq_doc_chunks_document_id_chunk_index"]["unique"]
+        current = MetaData()
+        current.reflect(engine)
         with engine.begin() as conn:
-            row = conn.exec_driver_sql(
-                "SELECT title, status, provenance, indexed_at FROM documents WHERE id = ?", (doc_id,)
+            row = conn.execute(
+                select(
+                    current.tables["documents"].c.title,
+                    current.tables["documents"].c.status,
+                    current.tables["documents"].c.provenance,
+                    current.tables["documents"].c.indexed_at,
+                ).where(current.tables["documents"].c.id == doc_id)
             ).one()
             assert tuple(row) == ("Legacy doc", "ready", "synthetic", None)
+            savepoint = conn.begin_nested()
             try:
-                conn.exec_driver_sql(
-                    "INSERT INTO doc_chunks (document_id, chunk_index, chunk_text, created_at) "
-                    "VALUES (?, 0, 'Duplicate chunk', CURRENT_TIMESTAMP)",
-                    (doc_id,),
+                conn.execute(
+                    current.tables["doc_chunks"].insert().values(
+                        document_id=doc_id,
+                        chunk_index=0,
+                        chunk_text="Duplicate chunk",
+                        created_at=now,
+                    )
                 )
-                raise AssertionError("duplicate chunk index should be rejected")
             except IntegrityError:
-                pass
+                savepoint.rollback()
+            else:
+                savepoint.commit()
+                raise AssertionError("duplicate chunk index should be rejected")
         command.downgrade(cfg, "s6_work_order_drafts")
         inspector = inspect(engine)
         assert "indexed_at" not in {column["name"] for column in inspector.get_columns("documents")}
