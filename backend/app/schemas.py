@@ -333,6 +333,7 @@ class AssetOut(BaseModel):
 
 
 class RuleConditionIn(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     metric_key: str = Field(min_length=1, max_length=80)
     operator: ConditionOperator
     value: float

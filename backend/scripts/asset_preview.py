@@ -40,7 +40,7 @@ def main():
                     user.password_hash = hash_password(password)
                 db.commit()
 
-            server = uvicorn.Server(uvicorn.Config(app, lifespan="off", log_level="warning", access_log=False))
+            server = uvicorn.Server(uvicorn.Config(app, log_level="warning", access_log=False))
 
             def stop():
                 sys.stdin.read()

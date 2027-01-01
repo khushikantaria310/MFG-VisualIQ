@@ -62,6 +62,31 @@ try {
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name + ' overflow');
     }
     if (role === 'admin') {
+      // Exercise the real cookie, adapter and Vite upgrade path on the disposable backend.
+      const delivered = await page.evaluate(async () => {
+        const { subscribeLiveEvents } = await import('/src/api/liveEvents.ts');
+        const assets = await (await fetch('/api/v1/assets')).json();
+        const id = assets.items.find(a => a.tag === 'NIS-01').id;
+        return new Promise((accept, reject) => {
+          const stop = subscribeLiveEvents(event => {
+            if (event.type === 'telemetry_point' && event.payload.asset_id === id) finish(true);
+          });
+          function finish(ok) {
+            clearInterval(timer);
+            clearTimeout(limit);
+            stop();
+            if (ok) accept(true);
+            else reject(Error('No telemetry through Vite'));
+          }
+          const limit = setTimeout(() => finish(false), 10000);
+          const timer = setInterval(async () => {
+            const result = await fetch('/api/v1/telemetry/assets/' + id + '/step', { method: 'POST' });
+            if (!result.ok) finish(false);
+          }, 500);
+        });
+      });
+      assert.equal(delivered, true);
+      console.log('PASS Vite live adapter');
       await capture('list', false);
       await page.getByLabel('Search assets').fill('NIS-2025-055');
       await asset('MACHINE2034').waitFor({ state: 'hidden' });

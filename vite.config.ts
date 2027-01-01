@@ -16,6 +16,7 @@ export default defineConfig({
       '/api': {
         target: process.env.VISUALIQ_API_TARGET || 'http://127.0.0.1:8001',
         changeOrigin: false,
+        ws: true,
       },
     },
   },

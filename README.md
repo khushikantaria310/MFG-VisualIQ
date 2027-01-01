@@ -48,5 +48,9 @@ npm run build
 
 P1 currently provides the VisualIQ shell, responsive navigation, design tokens, shared UI primitives, and clearly labelled module route placeholders only. Module data and workflows are not wired yet. Local development must not require Docker or Azure credentials. PostgreSQL is the primary supported database; deterministic local AI mode is always available without cloud keys.
 
+## Foundation verification
+
+From the repository root on Windows, run the frontend gates above, then `node scripts/verify-assets.mjs` for Chrome. Run `powershell.exe -NoProfile -File .\backend\scripts\verify_s8.ps1 -SQLite` for disposable backend verification. See [S8](backend/PR-S8.md) for the separate PostgreSQL gate, database safeguards and remaining integration checks.
+
 ## Honesty rule
 This is a proof of concept. Demo data, illustrative geometry, mock integrations, simulated job lifecycles, and deterministic AI mode must be explicitly labelled. No citation, integration, telemetry, AI capability, test result, or production-readiness claim may be presented unless it has been verified.

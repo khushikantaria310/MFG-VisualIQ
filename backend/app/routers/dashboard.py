@@ -18,7 +18,92 @@ from app.routers.plants import _plant_to_out
 from app.routers.rules import _rule_to_out
 from app.schemas import AuditLogOut
 from app.security import require_manager, require_any_role, resolve_scoped_plant_id, org_assets
-from app.scope import visible_documents, valid_rule
+from app.scope import visible_documents, valid_rule, linked_record
+from app.models import WorkOrder, Alert
+from app.routers.assets import auth_schemes, read_errors
+from pydantic import BaseModel
+from app.errors import ApiException
+
+
+class Setup(BaseModel):
+    has_team: bool
+    has_asset_types_ready: bool
+    has_assets: bool
+    has_rules: bool
+    all_done: bool
+
+
+class Counts(BaseModel):
+    users: int
+    plants: int
+    asset_types: int
+    assets: int
+    active_rules: int
+    open_alerts: int
+    open_work_orders: int
+    pending_approvals: int
+    documents: int
+
+
+class AssetCounts(BaseModel):
+    active: int = 0
+    inactive: int = 0
+
+
+class OrderCounts(BaseModel):
+    DRAFT: int = 0
+    PENDING_APPROVAL: int = 0
+    OPEN: int = 0
+    AUTO_APPROVED: int = 0
+    IN_PROGRESS: int = 0
+    ON_HOLD: int = 0
+    SUBMITTED_QA: int = 0
+    CLOSED: int = 0
+    DISMISSED: int = 0
+
+
+class AlertCounts(BaseModel):
+    EMERGENCY_4H: int = 0
+    WARNING_24H_AUTO: int = 0
+    INSPECTION_ALERT: int = 0
+
+
+class Breakdown(BaseModel):
+    assets: AssetCounts
+    work_orders: OrderCounts
+    alerts: AlertCounts
+
+
+class QuickAction(BaseModel):
+    id: str
+    label: str
+    route: str
+
+
+class Dashboard(BaseModel):
+    is_demo: bool
+    demo_notice: str
+    plant_id: int | None
+    setup: Setup
+    counts: Counts
+    status_breakdown: Breakdown
+    recent_activity: list[AuditLogOut]
+    recent_runs: list[dict]
+    quick_actions: list[QuickAction]
+
+
+def _group(db, column, *criteria):
+    return dict(db.execute(select(column, func.count()).where(*criteria).group_by(column)).all())
+
+
+def _activity(db, org_id, plant_id, entries):
+    # Free-text summaries and nested JSON can contain unrelated actors and resources.
+    rows = _audit_rows(db, org_id, plant_id, entries)
+    for row in rows:
+        row.summary = f"{row.entity.replace('_', ' ').capitalize()} — {row.action.replace('_', ' ')}"
+        row.details_json = None
+    return rows
+
 
 router = APIRouter(tags=["dashboard"])
 
@@ -54,13 +139,19 @@ def _audit_to_out(entry: AuditLog, users_by_id: dict[int, User]) -> AuditLogOut:
     )
 
 
-@router.get("/dashboard")
+@router.get("/dashboard", response_model=Dashboard, dependencies=auth_schemes, responses=read_errors)
 def get_dashboard(
     plant_id: int | None = Depends(resolve_scoped_plant_id),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_any_role),
 ):
     org_id = current_user.org_id
+    if (
+        plant_id is not None
+        and current_user.role == "admin"
+        and not db.scalar(select(Plant.id).where(Plant.org_id == org_id, Plant.id == plant_id))
+    ):
+        raise ApiException(403, "forbidden_plant", "You do not have permission to access another plant.")
     assets = org_assets(org_id).where(_scope(Asset.plant_id, plant_id))
     rules = (Rule.org_id == org_id, Rule.asset_id.in_(assets.with_only_columns(Asset.id)), valid_rule())
     users_count = int(
@@ -89,28 +180,31 @@ def get_dashboard(
         )
         or 0
     )
-    docs_count = int(
-        db.scalar(select(func.count(Document.id)).where(visible_documents(org_id, plant_id))) or 0
-    )
-    assets_count = int(
-        db.scalar(
-            select(func.count(Asset.id)).where(
-                Asset.id.in_(assets.with_only_columns(Asset.id)), Asset.status == "active"
-            )
+    docs_count = int(db.scalar(select(func.count(Document.id)).where(visible_documents(org_id, plant_id))) or 0)
+    asset_counts = AssetCounts(**_group(db, Asset.status, Asset.id.in_(assets.with_only_columns(Asset.id))))
+    assets_count = asset_counts.active
+    orders = OrderCounts(
+        **_group(
+            db,
+            WorkOrder.status,
+            WorkOrder.org_id == org_id,
+            _scope(WorkOrder.plant_id, plant_id),
+            linked_record(WorkOrder),
         )
-        or 0
     )
-    active_rules_count = int(
-        db.scalar(
-            select(func.count(Rule.id)).where(
-                *rules, Rule.is_enabled.is_(True)
-            )
+    alerts = AlertCounts(
+        **_group(
+            db,
+            Alert.tier,
+            Alert.org_id == org_id,
+            Alert.status == "OPEN",
+            _scope(Alert.plant_id, plant_id),
+            linked_record(Alert),
         )
-        or 0
     )
-    total_rules_count = int(
-        db.scalar(select(func.count(Rule.id)).where(*rules)) or 0
-    )
+    rule_counts = _group(db, Rule.is_enabled, *rules)
+    active_rules_count = rule_counts.get(True, 0)
+    total_rules_count = sum(rule_counts.values())
 
     has_team = users_count >= 2
     has_asset_types_ready = types_count >= 1 and docs_count >= 1
@@ -125,6 +219,16 @@ def get_dashboard(
     ).all()
 
     return {
+        "is_demo": True,
+        "demo_notice": "Demo data — not live plant telemetry",
+        "plant_id": plant_id,
+        "recent_runs": [],
+        "quick_actions": [
+            {"id": "asset_explorer", "label": "Asset Explorer", "route": "/assets"},
+            {"id": "knowledge_hub", "label": "Knowledge Hub", "route": "/knowledge"},
+            {"id": "asset_studio", "label": "Asset Studio", "route": "/studio"},
+        ],
+        "status_breakdown": {"assets": asset_counts, "work_orders": orders, "alerts": alerts},
         "setup": {
             "has_team": has_team,
             "has_asset_types_ready": has_asset_types_ready,
@@ -138,8 +242,16 @@ def get_dashboard(
             "asset_types": types_count,
             "assets": assets_count,
             "active_rules": active_rules_count,
+            "documents": docs_count,
+            "open_alerts": sum(alerts.model_dump().values()),
+            "open_work_orders": orders.OPEN
+            + orders.AUTO_APPROVED
+            + orders.IN_PROGRESS
+            + orders.ON_HOLD
+            + orders.SUBMITTED_QA,
+            "pending_approvals": orders.PENDING_APPROVAL,
         },
-        "recent_activity": _audit_rows(db, current_user.org_id, plant_id, recent_entries),
+        "recent_activity": _activity(db, current_user.org_id, plant_id, recent_entries),
     }
 
 

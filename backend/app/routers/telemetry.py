@@ -1,4 +1,5 @@
 import csv
+import math
 from datetime import timedelta
 import io
 import json
@@ -19,6 +20,7 @@ from app.models import (
     Asset,
     TelemetryPoint,
     TypePart,
+    TypeMetric,
     User,
     WorkOrder,
     utcnow,
@@ -38,9 +40,19 @@ from app.telemetry_engine import (
     set_custom_replay_rows,
     step_asset_telemetry,
 )
+from app.work_orders.service import reserve_write
 from app.ws_manager import ws_manager
 
 router = APIRouter(tags=["telemetry"])
+
+
+DEMO = {"is_demo": True, "demo_notice": "Demo data — not live plant telemetry"}
+
+
+def validate_metrics(db, asset, rows):
+    keys = set(db.scalars(select(TypeMetric.key).where(TypeMetric.asset_type_id == asset.asset_type_id)))
+    if any(not row or not keys.issuperset(row) or not all(math.isfinite(v) for v in row.values()) for row in rows):
+        raise ApiException(422, "invalid_metric", "Expected finite values for metrics of this asset type.")
 
 
 class InjectFaultRequest(BaseModel):
@@ -61,6 +73,8 @@ def get_asset_telemetry(
 ):
     asset = scoped_asset(db, current_user, asset_id)
 
+    reserve_write(db)
+    db.scalar(select(Asset.id).where(Asset.id == asset.id).with_for_update())
     stream = ensure_telemetry_stream(db, asset)
     db.commit()
     points = db.scalars(
@@ -75,24 +89,25 @@ def get_asset_telemetry(
         select(Alert).where(linked_record(Alert)).where(Alert.asset_id == asset.id, Alert.status == "OPEN")
     ).all()
     open_wos = db.scalars(
-        select(WorkOrder).where(linked_record(WorkOrder)).where(
+        select(WorkOrder)
+        .where(linked_record(WorkOrder))
+        .where(
             WorkOrder.asset_id == asset.id,
             WorkOrder.status.notin_(["CLOSED", "DISMISSED"]),
+            WorkOrder.source == "telemetry",
         )
     ).all()
     part_ids = {a.type_part_id for a in open_alerts if a.type_part_id} | {
         w.type_part_id for w in open_wos if w.type_part_id
     }
     fault_component_ids = (
-        [
-            p.component_id
-            for p in db.scalars(select(TypePart).where(TypePart.id.in_(part_ids))).all()
-        ]
+        [p.component_id for p in db.scalars(select(TypePart).where(TypePart.id.in_(part_ids))).all()]
         if part_ids
         else []
     )
 
     return {
+        **DEMO,
         "asset_id": asset.id,
         "stream_id": stream.source_name,
         "cursor_index": stream.cursor_index,
@@ -119,6 +134,7 @@ def step_telemetry_endpoint(
 
     pt, outcome = step_asset_telemetry(db, asset, actor_user_id=current_user.id)
     return {
+        **DEMO,
         "point": {"id": pt.id, "ts": pt.ts, "metrics": pt.metrics_json, "is_injected": pt.is_injected},
         "alerts_created": [a.id for a in outcome["alerts"]],
         "work_orders_created": [w.id for w in outcome["work_orders"]],
@@ -135,6 +151,8 @@ def inject_fault_endpoint(
     asset = scoped_asset(db, current_user, asset_id)
 
     metrics = dict(body.metrics)
+    if metrics:
+        validate_metrics(db, asset, [metrics])
     if body.rule_id is not None:
         from app.models import Rule, RuleCondition
 
@@ -146,9 +164,7 @@ def inject_fault_endpoint(
         if rule is None:
             raise ApiException(status_code=404, code="not_found", message="Rule not found.")
         if not metrics:
-            conds = db.scalars(
-                select(RuleCondition).where(RuleCondition.rule_id == rule.id)
-            ).all()
+            conds = db.scalars(select(RuleCondition).where(RuleCondition.rule_id == rule.id)).all()
             for c in conds:
                 if c.operator in ("gt", "gte"):
                     metrics[c.metric_key] = c.value + 2.0
@@ -169,13 +185,20 @@ def inject_fault_endpoint(
         actor_user_id=current_user.id,
     )
     return {
+        **DEMO,
         "point": {"id": pt.id, "ts": pt.ts, "metrics": pt.metrics_json, "is_injected": pt.is_injected},
         "alerts_created": [{"id": a.id, "tier": a.tier, "title": a.title} for a in outcome["alerts"]],
         "work_orders_created": [
-            {"id": w.id, "tier": w.tier, "status": w.status, "title": w.title}
-            for w in outcome["work_orders"]
+            {"id": w.id, "tier": w.tier, "status": w.status, "title": w.title} for w in outcome["work_orders"]
         ],
     }
+
+
+def _metric_object(pairs):
+    row = dict(pairs)
+    if len(row) != len(pairs) or any(isinstance(value, bool) for value in row.values()):
+        raise ValueError("Expected distinct numeric metrics")
+    return row
 
 
 @router.post("/telemetry/assets/{asset_id}/upload")
@@ -187,34 +210,44 @@ async def upload_telemetry_log(
 ):
     asset = scoped_asset(db, current_user, asset_id)
 
-    raw = (await file.read()).decode("utf-8")
+    data = await file.read(10 * 1024 * 1024 + 1)
+    if len(data) > 10 * 1024 * 1024:
+        raise ApiException(422, "file_too_large", "Telemetry exceeds 10 MiB.")
     name = (file.filename or "").lower()
     rows: list[dict[str, float]] = []
     try:
+        raw = data.decode("utf-8-sig")
+        if not name.endswith((".csv", ".json")) or len(name) > 160:
+            raise ValueError
         if name.endswith(".json"):
-            parsed = json.loads(raw)
+            parsed = json.loads(raw, object_pairs_hook=_metric_object)
             for item in parsed:
                 rows.append({k: float(v) for k, v in item.items()})
         else:
-            reader = csv.DictReader(io.StringIO(raw))
+            reader = csv.DictReader(io.StringIO(raw), strict=True)
+            if reader.fieldnames and len(set(reader.fieldnames)) != len(reader.fieldnames):
+                raise ValueError("Duplicate metric header")
             for item in reader:
                 rows.append({k: float(v) for k, v in item.items() if v != ""})
-    except Exception as exc:
+    except (ValueError, TypeError, AttributeError, csv.Error, OverflowError, RecursionError):
         raise ApiException(
             status_code=422,
             code="invalid_telemetry_file",
-            message=f"Could not parse telemetry CSV/JSON: {exc}",
+            message="Could not parse telemetry CSV/JSON.",
         )
     if not rows:
         raise ApiException(status_code=422, code="empty_telemetry", message="Telemetry file has no rows.")
 
+    validate_metrics(db, asset, rows)
+    reserve_write(db)
+    db.scalar(select(Asset.id).where(Asset.id == asset.id).with_for_update())
     stream = ensure_telemetry_stream(db, asset)
     stream.source_name = file.filename or "uploaded_log"
     stream.source_type = "json" if name.endswith(".json") else "csv"
     stream.cursor_index = 0
-    set_custom_replay_rows(asset.id, rows)
     db.commit()
-    return {"asset_id": asset.id, "rows_loaded": len(rows), "source_type": stream.source_type}
+    set_custom_replay_rows(asset.id, rows)
+    return {**DEMO, "asset_id": asset.id, "rows_loaded": len(rows), "source_type": stream.source_type}
 
 
 @router.post("/telemetry/fast-forward")
@@ -225,13 +258,18 @@ def fast_forward_time(
     current_user: User = Depends(require_any_role),
 ):
     delta = timedelta(hours=body.hours)
-    stmt = select(WorkOrder).where(linked_record(WorkOrder)).where(
-        WorkOrder.org_id == current_user.org_id,
-        WorkOrder.status.in_(["PENDING_APPROVAL", "OPEN", "AUTO_APPROVED", "IN_PROGRESS"]),
+    stmt = (
+        select(WorkOrder)
+        .where(linked_record(WorkOrder))
+        .where(
+            WorkOrder.org_id == current_user.org_id,
+            WorkOrder.status.in_(["PENDING_APPROVAL", "OPEN", "AUTO_APPROVED", "IN_PROGRESS"]),
+        )
     )
     if plant_id is not None:
         stmt = stmt.where(WorkOrder.plant_id == plant_id)
-    open_wos = db.scalars(stmt).all()
+    reserve_write(db)
+    open_wos = db.scalars(stmt.where(WorkOrder.source == "telemetry").order_by(WorkOrder.id).with_for_update()).all()
     for wo in open_wos:
         if wo.auto_approve_at is not None:
             wo.auto_approve_at = wo.auto_approve_at - delta
@@ -240,8 +278,17 @@ def fast_forward_time(
     db.flush()
 
     approved = run_escalation_tick(db, now=utcnow(), eligible_ids=[wo.id for wo in open_wos])
-    db.commit()
+    approved_ids = {w.id for w in approved}
+    for wo in open_wos:
+        if wo.id not in approved_ids and (wo.sla_deadline or wo.auto_approve_at):
+            ws_manager.broadcast_sync(
+                "work_order_updated",
+                {"id": wo.id, "asset_id": wo.asset_id, "status": wo.status, "title": wo.title},
+                org_id=wo.org_id,
+                plant_id=wo.plant_id,
+            )
     return {
+        **DEMO,
         "fast_forwarded_hours": body.hours,
         "auto_approved_ids": [w.id for w in approved],
     }
@@ -272,25 +319,20 @@ def list_alerts(
 
     total = int(db.scalar(select(func.count()).select_from(stmt.subquery())) or 0)
     rows = db.scalars(
-        stmt.order_by(Alert.created_at.desc(), Alert.id.desc())
-        .offset((page - 1) * page_size)
-        .limit(page_size)
+        stmt.order_by(Alert.created_at.desc(), Alert.id.desc()).offset((page - 1) * page_size).limit(page_size)
     ).all()
 
     asset_ids = {a.asset_id for a in rows}
     assets_by_id = (
-        {a.id: a for a in db.scalars(select(Asset).where(Asset.id.in_(asset_ids))).all()}
-        if asset_ids
-        else {}
+        {a.id: a for a in db.scalars(select(Asset).where(Asset.id.in_(asset_ids))).all()} if asset_ids else {}
     )
     part_ids = {a.type_part_id for a in rows if a.type_part_id}
     parts_by_id = (
-        {p.id: p for p in db.scalars(select(TypePart).where(TypePart.id.in_(part_ids))).all()}
-        if part_ids
-        else {}
+        {p.id: p for p in db.scalars(select(TypePart).where(TypePart.id.in_(part_ids))).all()} if part_ids else {}
     )
 
     return {
+        **DEMO,
         "items": [
             {
                 "id": a.id,
@@ -323,23 +365,33 @@ def raise_work_order_from_alert(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_any_role),
 ):
+    reserve_write(db)
     alert = db.scalar(
-        select(Alert).where(linked_record(Alert)).where(Alert.id == alert_id, Alert.org_id == current_user.org_id)
+        select(Alert)
+        .with_for_update()
+        .where(linked_record(Alert))
+        .where(Alert.id == alert_id, Alert.org_id == current_user.org_id)
     )
     if alert is None:
         raise ApiException(status_code=404, code="not_found", message="Alert not found.")
     enforce_plant_scope(current_user, alert.plant_id)
 
     existing = db.scalar(
-        select(WorkOrder).where(linked_record(WorkOrder)).where(
-            WorkOrder.org_id == alert.org_id, WorkOrder.plant_id == alert.plant_id,
-            WorkOrder.asset_id == alert.asset_id, WorkOrder.alert_id == alert.id,
-            WorkOrder.status.notin_(["CLOSED", "DISMISSED"]),
+        select(WorkOrder)
+        .where(linked_record(WorkOrder))
+        .where(
+            WorkOrder.org_id == alert.org_id,
+            WorkOrder.plant_id == alert.plant_id,
+            WorkOrder.asset_id == alert.asset_id,
+            WorkOrder.alert_id == alert.id,
         )
+        .order_by(WorkOrder.id)
     )
     if existing is not None:
-        return {"work_order_id": existing.id, "status": existing.status, "already_exists": True}
+        return {**DEMO, "work_order_id": existing.id, "status": existing.status, "already_exists": True}
 
+    if alert.status != "OPEN" or alert.tier != "INSPECTION_ALERT":
+        raise ApiException(400, "invalid_transition", "Only an open inspection alert can be converted.")
     now = utcnow()
     wo = WorkOrder(
         org_id=alert.org_id,
@@ -381,7 +433,7 @@ def raise_work_order_from_alert(
         org_id=wo.org_id,
         plant_id=wo.plant_id,
     )
-    return {"work_order_id": wo.id, "status": wo.status, "already_exists": False}
+    return {**DEMO, "work_order_id": wo.id, "status": wo.status, "already_exists": False}
 
 
 @router.post("/alerts/{alert_id}/dismiss")
@@ -390,12 +442,18 @@ def dismiss_alert(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_any_role),
 ):
+    reserve_write(db)
     alert = db.scalar(
-        select(Alert).where(linked_record(Alert)).where(Alert.id == alert_id, Alert.org_id == current_user.org_id)
+        select(Alert)
+        .with_for_update()
+        .where(linked_record(Alert))
+        .where(Alert.id == alert_id, Alert.org_id == current_user.org_id)
     )
     if alert is None:
         raise ApiException(status_code=404, code="not_found", message="Alert not found.")
     enforce_plant_scope(current_user, alert.plant_id)
+    if alert.status not in ("OPEN", "RAISED_WO"):
+        raise ApiException(400, "invalid_transition", "Alert already resolved.")
     alert.status = "DISMISSED"
     alert.acknowledged_by = current_user.id
     alert.acknowledged_at = utcnow()
@@ -410,7 +468,7 @@ def dismiss_alert(
         summary=f"{current_user.full_name} dismissed alert #{alert.id}.",
     )
     db.commit()
-    return {"id": alert.id, "status": alert.status}
+    return {**DEMO, "id": alert.id, "status": alert.status}
 
 
 @router.websocket("/ws/live")

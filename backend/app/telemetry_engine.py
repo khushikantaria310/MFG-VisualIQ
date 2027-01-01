@@ -6,7 +6,9 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.scope import valid_rule
+from app.scope import valid_rule, linked_record
+from app.errors import ApiException
+from app.work_orders.service import reserve_write
 from app.audit import write_audit
 from app.models import (
     Alert,
@@ -384,12 +386,24 @@ def step_asset_telemetry(
     actor_user_id: int | None = None,
     ts_override: datetime | None = None,
 ) -> tuple[TelemetryPoint, dict[str, list]]:
+    reserve_write(db)
+    # Serialize replay, stream creation and duplicate checks for this asset.
+    asset = db.scalar(
+        select(Asset)
+        .where(Asset.id == asset.id, Asset.org_id == asset.org_id, Asset.plant_id == asset.plant_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if asset is None:
+        raise ApiException(409, "conflict", "Asset scope changed. Reload the asset.")
     stream = ensure_telemetry_stream(db, asset)
     rows = load_replay_rows(db, asset)
     base_metrics = dict(rows[stream.cursor_index % len(rows)]) if rows else {}
     if metrics_override:
         base_metrics.update({k: float(v) for k, v in metrics_override.items()})
 
+    allowed = set(db.scalars(select(TypeMetric.key).where(TypeMetric.asset_type_id == asset.asset_type_id)))
+    base_metrics = {key: value for key, value in base_metrics.items() if key in allowed}
     ts = ts_override or utcnow()
     point = TelemetryPoint(
         stream_id=stream.id,
@@ -418,7 +432,7 @@ def step_asset_telemetry(
         {
             "asset_id": asset.id,
             "asset_tag": asset.tag,
-            "ts": point.ts.isoformat(),
+            "ts": (point.ts if point.ts.tzinfo else point.ts.replace(tzinfo=timezone.utc)).isoformat(),
             "metrics": point.metrics_json,
             "is_injected": point.is_injected,
         },
@@ -459,8 +473,17 @@ def run_escalation_tick(
 ) -> list[WorkOrder]:
     """Idempotently auto-approve any Tier 2 pending work orders past auto_approve_at."""
     ref_now = now or utcnow()
+    reserve_write(db)
     pending = db.scalars(
-        select(WorkOrder).where(
+        select(WorkOrder)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+        .order_by(WorkOrder.id)
+        .where(
+            linked_record(WorkOrder),
+            WorkOrder.source == "telemetry",
+            WorkOrder.tier == "WARNING_24H_AUTO",
+            WorkOrder.auto_approve_at <= ref_now,
             WorkOrder.status == "PENDING_APPROVAL",
             WorkOrder.auto_approve_at.is_not(None),
             True if eligible_ids is None else WorkOrder.id.in_(eligible_ids),
@@ -488,13 +511,13 @@ def run_escalation_tick(
                 action="auto_approve",
                 entity="work_order",
                 entity_id=wo.id,
-                summary=f"Auto-approved Tier 2 work order #{wo.id} after 24h deadline.",
+                summary=f"Auto-approved Tier 2 work order #{wo.id} at its configured deadline.",
                 details_json={"previous_status": "PENDING_APPROVAL", "new_status": "AUTO_APPROVED"},
             )
             auto_approved.append(wo)
 
+    db.commit()
     if auto_approved:
-        db.commit()
         for wo in auto_approved:
             ws_manager.broadcast_sync(
                 "work_order_updated",

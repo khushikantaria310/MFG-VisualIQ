@@ -22,6 +22,7 @@ from app.routers import (
     telemetry,
     users,
     workspaces,
+    work_orders,
 )
 from app.scheduler import start_scheduler, stop_scheduler
 from app.seed import seed_database
@@ -68,6 +69,7 @@ app.include_router(documents.router, prefix="/api/v1")
 app.include_router(assets.router, prefix="/api/v1")
 app.include_router(rules.router, prefix="/api/v1")
 app.include_router(dashboard.router, prefix="/api/v1")
+app.include_router(work_orders.router, prefix="/api/v1")
 app.include_router(workspaces.router, prefix="/api/v1")
 app.include_router(telemetry.router, prefix="/api/v1")
 

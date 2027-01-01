@@ -191,7 +191,9 @@ def test_phase_d_tier1_tier2_tier3_lifecycles_and_plant_rbac(client: TestClient)
 
     assert tech_c.post(f"/api/v1/technician/work-orders/{wo_t1_id}/start").json()["status"] == "IN_PROGRESS"
 
-    png_bytes = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde"
+    from base64 import b64decode
+    png_bytes = b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+
     qa_sub = tech_c.post(
         f"/api/v1/technician/work-orders/{wo_t1_id}/submit-qa",
         data={"repair_notes": "Replaced drive-end bearing and verified motor alignment."},
@@ -218,7 +220,8 @@ def test_phase_d_tier1_tier2_tier3_lifecycles_and_plant_rbac(client: TestClient)
     )
     assert closed_t1.status_code == 200
     assert closed_t1.json()["ai_summary"] is None
-    assert closed_t1.json()["ai_compliance_summary"] == "Not configured | QA note: Vibration back under 2.0 mm/s"
+    assert closed_t1.json()["ai_compliance_summary"] is None
+    assert closed_t1.json()["qa_notes"] == "Vibration back under 2.0 mm/s"
     assert closed_t1.json()["status"] == "CLOSED"
 
     # --- TIER 2 FULL LIFECYCLE (APPROVE -> SUBMIT -> HOLD -> RE-SUBMIT -> CLOSE) ---

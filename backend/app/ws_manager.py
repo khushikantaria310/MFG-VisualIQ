@@ -13,6 +13,7 @@ class LiveConnectionManager:
 
     def __init__(self) -> None:
         self._connections: list[tuple[WebSocket, int, int | None]] = []
+        self._send_locks: dict[WebSocket, asyncio.Lock] = {}
         self._checks: dict[WebSocket, Callable[[], bool]] = {}
         self._loop: asyncio.AbstractEventLoop | None = None
 
@@ -23,11 +24,13 @@ class LiveConnectionManager:
         self, ws: WebSocket, org_id: int, plant_id: int | None, *, authorized: Callable[[], bool] | None = None
     ) -> None:
         await ws.accept()
+        self._send_locks[ws] = asyncio.Lock()
         if authorized is not None:
             self._checks[ws] = authorized
         self._connections.append((ws, org_id, plant_id))
 
     def disconnect(self, ws: WebSocket) -> None:
+        self._send_locks.pop(ws, None)
         self._checks.pop(ws, None)
         self._connections = [item for item in self._connections if item[0] is not ws]
 
@@ -42,22 +45,26 @@ class LiveConnectionManager:
         if not self._connections:
             return
         message = json.dumps({"type": event_type, "payload": payload}, default=str)
-        dead: list[WebSocket] = []
         for ws, conn_org, conn_plant in list(self._connections):
             if conn_org != org_id:
                 continue
             if conn_plant is not None and conn_plant != plant_id:
                 continue
-            try:
-                if ws in self._checks and not await asyncio.to_thread(self._checks[ws]):
-                    dead.append(ws)
-                    await ws.close(code=4403)
+            # Revalidation can finish out of order. Serialize it with delivery per socket.
+            lock = self._send_locks.get(ws)
+            if lock is None:
+                continue
+            async with lock:
+                if ws not in self._send_locks:
                     continue
-                await ws.send_text(message)
-            except Exception:
-                dead.append(ws)
-        for ws in dead:
-            self.disconnect(ws)
+                try:
+                    if ws in self._checks and not await asyncio.to_thread(self._checks[ws]):
+                        self.disconnect(ws)
+                        await ws.close(code=4403)
+                        continue
+                    await ws.send_text(message)
+                except Exception:
+                    self.disconnect(ws)
 
     def broadcast_sync(
         self,
