@@ -95,18 +95,18 @@
       "title": "PDF/TXT/Markdown ingestion",
       "owner": "Khushi",
       "deps": ["K1"],
-      "status": "todo",
-      "evidence": "",
-      "note": "Implement on S1 on_document_uploaded hook; critical path"
+      "status": "done",
+      "evidence": "PR #10",
+      "note": "Ingestion verified 129/129 SQLite + PostgreSQL suite; PG 17 host recheck remains with S8 (Shaman)"
     },
     {
       "id": "K3",
       "title": "Search and retrieval",
       "owner": "Khushi",
       "deps": ["K2", "S3"],
-      "status": "todo",
-      "evidence": "",
-      "note": ""
+      "status": "done",
+      "evidence": "PR #12",
+      "note": "Scoped hybrid retrieval verified 133/133 SQLite + PostgreSQL suite; K4/K5 unblocked"
     },
     {
       "id": "K4",
