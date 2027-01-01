@@ -21,6 +21,7 @@ These are boundaries, not implementation claims. Owners must keep schemas typed 
 - `POST /api/v1/work-orders/{id}/reject`
 - `GET /api/v1/integrations`
 - `POST /api/v1/integrations/{id}/test`
+- `GET /api/v1/settings/about`
 
 ## Non-negotiable response rules
 

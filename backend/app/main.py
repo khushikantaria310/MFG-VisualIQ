@@ -17,10 +17,12 @@ from app.routers import (
     auth,
     dashboard,
     documents,
+    integrations,
     knowledge,
     plans,
     plants,
     rules,
+    settings as settings_router,
     telemetry,
     users,
     workspaces,
@@ -76,6 +78,8 @@ app.include_router(work_orders.router, prefix="/api/v1")
 app.include_router(workspaces.router, prefix="/api/v1")
 app.include_router(telemetry.router, prefix="/api/v1")
 app.include_router(asset_jobs.router, prefix="/api/v1")
+app.include_router(integrations.router, prefix="/api/v1")
+app.include_router(settings_router.router, prefix="/api/v1")
 
 
 @app.get("/api/v1/health")
