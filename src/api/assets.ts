@@ -61,7 +61,7 @@ export interface AssetDetail extends Asset, Links {
 export interface AssetPage { items: Asset[]; total: number; page: number; page_size: number; }
 
 export class ApiError extends Error {
-  constructor(public status: number, code?: string) {
+  constructor(public status: number, public code?: string) {
     super(status === 401 ? 'Sign in to access assets.' : status === 403 ?
       (code === 'forbidden_plant' ? 'This plant is outside your assigned scope.' : 'Insufficient permissions.') :
       status === 404 ? 'Resource not found.' : status === 422 ? 'Check the supplied values and try again.' :

@@ -11,6 +11,7 @@ from app.database import SessionLocal, engine, get_db, get_vector_mode, log_data
 from app.errors import register_exception_handlers
 from app.models import Plan
 from app.routers import (
+    asset_jobs,
     asset_types,
     assets,
     auth,
@@ -74,6 +75,7 @@ app.include_router(dashboard.router, prefix="/api/v1")
 app.include_router(work_orders.router, prefix="/api/v1")
 app.include_router(workspaces.router, prefix="/api/v1")
 app.include_router(telemetry.router, prefix="/api/v1")
+app.include_router(asset_jobs.router, prefix="/api/v1")
 
 
 @app.get("/api/v1/health")

@@ -88,7 +88,7 @@ const ALERT_LABELS: Record<keyof AlertCounts, string> = {
 };
 
 // Routes rendered as full modules today. The API advertises upcoming modules too.
-const IMPLEMENTED_ROUTES = new Set(['/assets']);
+const IMPLEMENTED_ROUTES = new Set(['/assets', '/studio']);
 
 const timestampFormatter = new Intl.DateTimeFormat(undefined, {
   dateStyle: 'medium',

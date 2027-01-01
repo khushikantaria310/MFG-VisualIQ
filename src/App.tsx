@@ -9,6 +9,7 @@ import { NotFoundPage } from '@/pages/NotFoundPage';
 const OverviewPage = lazy(() => import('@/pages/OverviewPage'));
 const AssetsPage = lazy(() => import('@/pages/AssetsPage'));
 const AssetDetailPage = lazy(() => import('@/pages/AssetDetailPage'));
+const StudioPage = lazy(() => import('@/pages/StudioPage'));
 
 export function AppRoutes() {
   return (
@@ -17,7 +18,10 @@ export function AppRoutes() {
         <Route path="/" element={<Suspense fallback="Loading overview…"><OverviewPage /></Suspense>} />
         <Route path="/assets" element={<Suspense fallback="Loading assets…"><AssetsPage /></Suspense>} />
         <Route path="/assets/:id" element={<Suspense fallback="Loading asset…"><AssetDetailPage /></Suspense>} />
-        {NAVIGATION_ITEMS.filter((item) => item.id !== 'assets' && item.id !== 'overview').map((item) => (
+        <Route path="/studio" element={<Suspense fallback="Loading studio…"><StudioPage /></Suspense>} />
+        {NAVIGATION_ITEMS.filter(
+          (item) => !['assets', 'overview', 'studio'].includes(item.id),
+        ).map((item) => (
           <Route
             key={item.id}
             path={item.path}
