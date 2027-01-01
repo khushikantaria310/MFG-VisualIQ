@@ -1,10 +1,10 @@
 # MFG VisualIQ — Task Tracker
 
-**Last updated:** 2026-12-30  
+**Last updated:** 2027-01-01  
 **Source of truth:** `.planning/tasks.json` (edit via `node scripts/task-tracker.mjs done <ID> --evidence "PR #N"`)  
 **Plan:** `.planning/PR-PLAN.md` · **Integration sequence:** `.planning/PR-PLAN.md#integration-sequence`
 
-Progress: **7/24 done** · 17 not started
+Progress: **9/24 done** · 1 in progress · 14 not started
 
 ## Status legend
 
@@ -17,9 +17,9 @@ Progress: **7/24 done** · 17 not started
 
 ## Next up (all dependencies done)
 
-- **S6** — Telemetry and escalation preservation (Shaman) · Unblocks P4 and K7
-- **S7** — Dashboard/health API contract (Shaman) · Unblocks P2 and K7 recent_runs
+- **S8** — Foundation verification (Shaman) · SQLite + PostgreSQL 17 + browser/tool gates passed; final S8 recheck pending K2 stability (PR-S8.md). Re-run at P8
 - **K2** — PDF/TXT/Markdown ingestion (Khushi) · Implement on S1 on_document_uploaded hook; critical path
+- **P2** — Overview dashboard (Pragathi) · Module page is a placeholder in P1
 - **P3** — Asset Studio intake (Pragathi) · Module page is a placeholder in P1
 - **P6** — Integrations and Settings/About (Pragathi) · Module pages are placeholders in P1
 
@@ -32,9 +32,9 @@ Progress: **7/24 done** · 17 not started
 | [x] | **S3** | Asset/component API and pump seed | Shaman | S1 | ✅ Done | PR #1 |  |
 | [x] | **S4** | 3D viewer ownership and pump model | Shaman | S3 | ✅ Done | PR #4 |  |
 | [x] | **S5** | Asset Explorer page integration | Shaman | S3, S4 | ✅ Done | PR #4 |  |
-| [ ] | **S6** | Telemetry and escalation preservation | Shaman | S1, S2 | ⬜ Not started | — | Unblocks P4 and K7 |
-| [ ] | **S7** | Dashboard/health API contract | Shaman | S2, S3 | ⬜ Not started | — | Unblocks P2 and K7 recent_runs |
-| [ ] | **S8** | Foundation verification | Shaman | S1, S2, S3, S4, S5, S6, S7 | ⬜ Not started | — | Re-run after later merges at release (P8) |
+| [x] | **S6** | Telemetry and escalation preservation | Shaman | S1, S2 | ✅ Done | PR #7 | Backend verified: 122/122 SQLite + 122/122 PostgreSQL 17; consumer screens pending (P4/P7) |
+| [x] | **S7** | Dashboard/health API contract | Shaman | S2, S3 | ✅ Done | PR #7 | Dashboard API verified; P2 Overview pending (Pragathi) |
+| [ ] | **S8** | Foundation verification | Shaman | S1, S2, S3, S4, S5, S6, S7 | 🟡 In progress | PR #7 · backend/PR-S8.md | SQLite + PostgreSQL 17 + browser/tool gates passed; final S8 recheck pending K2 stability (PR-S8.md). Re-run at P8 |
 | [x] | **K1** | Knowledge contracts and ingestion design | Khushi | S1 | ✅ Done | PR #2 | Merged; contract sign-off rows for Shaman/Pragathi still pending |
 | [ ] | **K2** | PDF/TXT/Markdown ingestion | Khushi | K1 | ⬜ Not started | — | Implement on S1 on_document_uploaded hook; critical path |
 | [ ] | **K3** | Search and retrieval | Khushi | K2, S3 | ⬜ Not started | — |  |

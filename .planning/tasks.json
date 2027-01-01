@@ -1,7 +1,7 @@
 {
   "project": "MFG VisualIQ",
   "source": ".planning/PR-PLAN.md",
-  "updated": "2026-12-30",
+  "updated": "2027-01-01",
   "statuses": {
     "done": "✅ Done",
     "in_progress": "🟡 In progress",
@@ -59,27 +59,27 @@
       "title": "Telemetry and escalation preservation",
       "owner": "Shaman",
       "deps": ["S1", "S2"],
-      "status": "todo",
-      "evidence": "",
-      "note": "Unblocks P4 and K7"
+      "status": "done",
+      "evidence": "PR #7",
+      "note": "Backend verified: 122/122 SQLite + 122/122 PostgreSQL 17; consumer screens pending (P4/P7)"
     },
     {
       "id": "S7",
       "title": "Dashboard/health API contract",
       "owner": "Shaman",
       "deps": ["S2", "S3"],
-      "status": "todo",
-      "evidence": "",
-      "note": "Unblocks P2 and K7 recent_runs"
+      "status": "done",
+      "evidence": "PR #7",
+      "note": "Dashboard API verified; P2 Overview pending (Pragathi)"
     },
     {
       "id": "S8",
       "title": "Foundation verification",
       "owner": "Shaman",
       "deps": ["S1", "S2", "S3", "S4", "S5", "S6", "S7"],
-      "status": "todo",
-      "evidence": "",
-      "note": "Re-run after later merges at release (P8)"
+      "status": "in_progress",
+      "evidence": "PR #7 · backend/PR-S8.md",
+      "note": "SQLite + PostgreSQL 17 + browser/tool gates passed; final S8 recheck pending K2 stability (PR-S8.md). Re-run at P8"
     },
     {
       "id": "K1",
