@@ -4,7 +4,7 @@
 **Source of truth:** `.planning/tasks.json` (edit via `node scripts/task-tracker.mjs done <ID> --evidence "PR #N"`)  
 **Plan:** `.planning/PR-PLAN.md` · **Integration sequence:** `.planning/PR-PLAN.md#integration-sequence`
 
-Progress: **9/24 done** · 1 in progress · 14 not started
+Progress: **11/24 done** · 1 in progress · 12 not started
 
 ## Status legend
 
@@ -18,7 +18,8 @@ Progress: **9/24 done** · 1 in progress · 14 not started
 ## Next up (all dependencies done)
 
 - **S8** — Foundation verification (Shaman) · SQLite + PostgreSQL 17 + browser/tool gates passed; final S8 recheck pending K2 stability (PR-S8.md). Re-run at P8
-- **K2** — PDF/TXT/Markdown ingestion (Khushi) · Implement on S1 on_document_uploaded hook; critical path
+- **K4** — Knowledge Hub UI (Khushi)
+- **K5** — Copilot provider and grounded response (Khushi) · Must land before K6 and K7 start
 - **P2** — Overview dashboard (Pragathi) · Module page is a placeholder in P1
 - **P3** — Asset Studio intake (Pragathi) · Module page is a placeholder in P1
 - **P6** — Integrations and Settings/About (Pragathi) · Module pages are placeholders in P1
@@ -36,8 +37,8 @@ Progress: **9/24 done** · 1 in progress · 14 not started
 | [x] | **S7** | Dashboard/health API contract | Shaman | S2, S3 | ✅ Done | PR #7 | Dashboard API verified; P2 Overview pending (Pragathi) |
 | [ ] | **S8** | Foundation verification | Shaman | S1, S2, S3, S4, S5, S6, S7 | 🟡 In progress | PR #7 · backend/PR-S8.md | SQLite + PostgreSQL 17 + browser/tool gates passed; final S8 recheck pending K2 stability (PR-S8.md). Re-run at P8 |
 | [x] | **K1** | Knowledge contracts and ingestion design | Khushi | S1 | ✅ Done | PR #2 | Merged; contract sign-off rows for Shaman/Pragathi still pending |
-| [ ] | **K2** | PDF/TXT/Markdown ingestion | Khushi | K1 | ⬜ Not started | — | Implement on S1 on_document_uploaded hook; critical path |
-| [ ] | **K3** | Search and retrieval | Khushi | K2, S3 | ⬜ Not started | — |  |
+| [x] | **K2** | PDF/TXT/Markdown ingestion | Khushi | K1 | ✅ Done | PR #10 | Ingestion verified 129/129 SQLite + PostgreSQL suite; PG 17 host recheck remains with S8 (Shaman) |
+| [x] | **K3** | Search and retrieval | Khushi | K2, S3 | ✅ Done | PR #12 | Scoped hybrid retrieval verified 133/133 SQLite + PostgreSQL suite; K4/K5 unblocked |
 | [ ] | **K4** | Knowledge Hub UI | Khushi | K2, K3 | ⬜ Not started | — |  |
 | [ ] | **K5** | Copilot provider and grounded response | Khushi | K3 | ⬜ Not started | — | Must land before K6 and K7 start |
 | [ ] | **K6** | Copilot UI and context | Khushi | K5, S4 | ⬜ Not started | — | Uses CopilotContextSlot from S4/S5 |

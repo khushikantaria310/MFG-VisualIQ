@@ -214,3 +214,14 @@ class KnowledgeCitation(BaseModel):
         if self.approval_status != "approved":
             raise ValueError("Citations may only reference approved documents.")
         return self
+
+
+class KnowledgeSearchResponse(BaseModel):
+    """Scoped search result for `GET /api/v1/knowledge/search`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    query: str
+    results: list[KnowledgeCitation]
+    total: int = Field(ge=0)
+    retrieval_mode: str = "hybrid_rrf"
