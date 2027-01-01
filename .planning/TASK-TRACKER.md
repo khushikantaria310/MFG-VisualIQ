@@ -4,7 +4,7 @@
 **Source of truth:** `.planning/tasks.json` (edit via `node scripts/task-tracker.mjs done <ID> --evidence "PR #N"`)  
 **Plan:** `.planning/PR-PLAN.md` · **Integration sequence:** `.planning/PR-PLAN.md#integration-sequence`
 
-Progress: **20/24 done** · 1 in progress · 3 not started
+Progress: **21/24 done** · 1 in progress · 2 not started
 
 ## Status legend
 
@@ -18,7 +18,6 @@ Progress: **20/24 done** · 1 in progress · 3 not started
 ## Next up (all dependencies done)
 
 - **S8** — Foundation verification (Shaman) · SQLite + PostgreSQL 17 + browser/tool gates passed; final S8 recheck pending K2 stability (PR-S8.md). Re-run at P8
-- **K8** — RAG evaluation and AI quality (Khushi) · Citation correctness, no-evidence, agent trace
 - **P7** — Cross-module UX integration (Pragathi)
 
 ## All tasks
@@ -40,7 +39,7 @@ Progress: **20/24 done** · 1 in progress · 3 not started
 | [x] | **K5** | Copilot provider and grounded response | Khushi | K3 | ✅ Done | PR #15 | Local deterministic grounded Copilot verified: 145 backend + 80 frontend tests; Azure provider optional/unwired; K6/K7 unblocked |
 | [x] | **K6** | Copilot UI and context | Khushi | K5, S4 | ✅ Done | PR #16 | Copilot UI/context verified: 149 backend + 83 frontend tests, typecheck, lint, build; live browser run pending |
 | [x] | **K7** | Explicit agent orchestrator and trace | Khushi | K5, S3, S6, S7 | ✅ Done | PR #16 | Bounded agent trace + scoped runs verified: 149 backend + 83 frontend tests, verify_s8 --sqlite; local JSON run store; unblocks P4/P5/K8 |
-| [ ] | **K8** | RAG evaluation and AI quality | Khushi | K5, K6, K7 | ⬜ Not started | — | Citation correctness, no-evidence, agent trace |
+| [x] | **K8** | RAG evaluation and AI quality | Khushi | K5, K6, K7 | ✅ Done | PR #17 | Golden RAG eval 8/8 (citation 1.0, abstention 1.0, trace 1.0); 152 backend + 83 frontend tests; retrieval evidence gating tightened |
 | [x] | **P1** | VisualIQ shell and design system | Pragathi | S1 | ✅ Done | PR #3 |  |
 | [x] | **P2** | Overview dashboard | Pragathi | S7 | ✅ Done | PR #13 | Overview dashboard verified from S7 contract fixture: 52/52 frontend tests, typecheck, lint, build; live browser/backend run pending |
 | [x] | **P3** | Asset Studio intake | Pragathi | S1 | ✅ Done | PR #14 | Asset Studio verified: 139/139 backend tests, 75/75 frontend tests, typecheck, lint, build; simulated intake with local metadata persistence; live browser check pending |
