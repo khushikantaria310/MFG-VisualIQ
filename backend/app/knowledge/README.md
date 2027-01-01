@@ -13,8 +13,13 @@ This package holds the K1 knowledge contracts and the K2 local ingestion pipelin
   replacement, `indexed_at`, safe failures, PostgreSQL `search_tsv`.
 - `retrieval.py` — K3 scoped hybrid retrieval over ready+approved chunks: vector cosine
   plus PostgreSQL tsquery/rank (SQLite lexical fallback), fused with RRF into
-  `KnowledgeCitation` results from persisted chunk IDs. Exposed at
-  `GET /api/v1/knowledge/search` (`app/routers/knowledge.py`).
+  `KnowledgeCitation` results from persisted chunk IDs.
+- `context.py` — shared scoped asset/component context resolution for K3 search and K5 Copilot.
+- `app/routers/knowledge.py` — K3 `GET /api/v1/knowledge/search`; K4
+  `GET/POST/DELETE /api/v1/knowledge/documents` (scoped list/upload/remove).
+- `app/copilot/` — K5 grounded Copilot provider boundary (`providers.py`), service
+  (`service.py`) and `POST /api/v1/copilot/chat` (`app/routers/copilot.py`): local
+  deterministic mode answers only from retrieved approved citations or abstains.
 - `.planning/contracts/K1-knowledge-ingestion-contract.md` — authoritative schema,
   provenance/approval, scope, lifecycle, ingestion pipeline, and retrieval invariants.
 - `backend/app/documents/hooks.py` — S1/K2 `on_document_uploaded` hook scheduling ingestion.

@@ -15,6 +15,7 @@ from app.routers import (
     asset_types,
     assets,
     auth,
+    copilot,
     dashboard,
     documents,
     integrations,
@@ -71,6 +72,7 @@ app.include_router(plants.router, prefix="/api/v1")
 app.include_router(asset_types.router, prefix="/api/v1")
 app.include_router(documents.router, prefix="/api/v1")
 app.include_router(knowledge.router, prefix="/api/v1")
+app.include_router(copilot.router, prefix="/api/v1")
 app.include_router(assets.router, prefix="/api/v1")
 app.include_router(rules.router, prefix="/api/v1")
 app.include_router(dashboard.router, prefix="/api/v1")

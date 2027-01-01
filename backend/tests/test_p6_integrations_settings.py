@@ -71,7 +71,9 @@ def test_honest_default_integration_and_about_contracts(client, site):
     assert about["provider_state"]["label"] == "Local demo AI mode"
     assert about["provider_state"]["azure_openai_configured"] is False
     assert about["provider_state"]["azure_ai_search_configured"] is False
-    assert about["data_location"]["database"] == "sqlite"
+    assert about["data_location"]["database"] == (
+        "sqlite" if site.db.get_bind().dialect.name == "sqlite" else "postgresql"
+    )
     assert about["data_location"]["vector_mode"]
     assert "outside the public frontend" in about["data_location"]["storage"]
     assert about["data_location"]["uploads"]

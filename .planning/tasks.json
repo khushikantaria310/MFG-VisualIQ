@@ -113,18 +113,18 @@
       "title": "Knowledge Hub UI",
       "owner": "Khushi",
       "deps": ["K2", "K3"],
-      "status": "todo",
-      "evidence": "",
-      "note": ""
+      "status": "done",
+      "evidence": "PR #15",
+      "note": "Knowledge Hub UI + /knowledge/documents endpoints verified: 145 backend + 80 frontend tests; live browser run pending"
     },
     {
       "id": "K5",
       "title": "Copilot provider and grounded response",
       "owner": "Khushi",
       "deps": ["K3"],
-      "status": "todo",
-      "evidence": "",
-      "note": "Must land before K6 and K7 start"
+      "status": "done",
+      "evidence": "PR #15",
+      "note": "Local deterministic grounded Copilot verified: 145 backend + 80 frontend tests; Azure provider optional/unwired; K6/K7 unblocked"
     },
     {
       "id": "K6",
