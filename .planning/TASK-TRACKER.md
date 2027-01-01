@@ -4,7 +4,7 @@
 **Source of truth:** `.planning/tasks.json` (edit via `node scripts/task-tracker.mjs done <ID> --evidence "PR #N"`)  
 **Plan:** `.planning/PR-PLAN.md` · **Integration sequence:** `.planning/PR-PLAN.md#integration-sequence`
 
-Progress: **14/24 done** · 1 in progress · 9 not started
+Progress: **16/24 done** · 1 in progress · 7 not started
 
 ## Status legend
 
@@ -18,8 +18,8 @@ Progress: **14/24 done** · 1 in progress · 9 not started
 ## Next up (all dependencies done)
 
 - **S8** — Foundation verification (Shaman) · SQLite + PostgreSQL 17 + browser/tool gates passed; final S8 recheck pending K2 stability (PR-S8.md). Re-run at P8
-- **K4** — Knowledge Hub UI (Khushi)
-- **K5** — Copilot provider and grounded response (Khushi) · Must land before K6 and K7 start
+- **K6** — Copilot UI and context (Khushi) · Uses CopilotContextSlot from S4/S5
+- **K7** — Explicit agent orchestrator and trace (Khushi) · Critical path; unblocks P4, P5, K8
 
 ## All tasks
 
@@ -36,8 +36,8 @@ Progress: **14/24 done** · 1 in progress · 9 not started
 | [x] | **K1** | Knowledge contracts and ingestion design | Khushi | S1 | ✅ Done | PR #2 | Merged; contract sign-off rows for Shaman/Pragathi still pending |
 | [x] | **K2** | PDF/TXT/Markdown ingestion | Khushi | K1 | ✅ Done | PR #10 | Ingestion verified 129/129 SQLite + PostgreSQL suite; PG 17 host recheck remains with S8 (Shaman) |
 | [x] | **K3** | Search and retrieval | Khushi | K2, S3 | ✅ Done | PR #12 | Scoped hybrid retrieval verified 133/133 SQLite + PostgreSQL suite; K4/K5 unblocked |
-| [ ] | **K4** | Knowledge Hub UI | Khushi | K2, K3 | ⬜ Not started | — |  |
-| [ ] | **K5** | Copilot provider and grounded response | Khushi | K3 | ⬜ Not started | — | Must land before K6 and K7 start |
+| [x] | **K4** | Knowledge Hub UI | Khushi | K2, K3 | ✅ Done | PR #15 | Knowledge Hub UI + /knowledge/documents endpoints verified: 145 backend + 80 frontend tests; live browser run pending |
+| [x] | **K5** | Copilot provider and grounded response | Khushi | K3 | ✅ Done | PR #15 | Local deterministic grounded Copilot verified: 145 backend + 80 frontend tests; Azure provider optional/unwired; K6/K7 unblocked |
 | [ ] | **K6** | Copilot UI and context | Khushi | K5, S4 | ⬜ Not started | — | Uses CopilotContextSlot from S4/S5 |
 | [ ] | **K7** | Explicit agent orchestrator and trace | Khushi | K5, S3, S6, S7 | ⬜ Not started | — | Critical path; unblocks P4, P5, K8 |
 | [ ] | **K8** | RAG evaluation and AI quality | Khushi | K5, K6, K7 | ⬜ Not started | — | Citation correctness, no-evidence, agent trace |
