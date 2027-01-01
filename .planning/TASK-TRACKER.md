@@ -4,7 +4,7 @@
 **Source of truth:** `.planning/tasks.json` (edit via `node scripts/task-tracker.mjs done <ID> --evidence "PR #N"`)  
 **Plan:** `.planning/PR-PLAN.md` · **Integration sequence:** `.planning/PR-PLAN.md#integration-sequence`
 
-Progress: **12/24 done** · 1 in progress · 11 not started
+Progress: **14/24 done** · 1 in progress · 9 not started
 
 ## Status legend
 
@@ -20,8 +20,6 @@ Progress: **12/24 done** · 1 in progress · 11 not started
 - **S8** — Foundation verification (Shaman) · SQLite + PostgreSQL 17 + browser/tool gates passed; final S8 recheck pending K2 stability (PR-S8.md). Re-run at P8
 - **K4** — Knowledge Hub UI (Khushi)
 - **K5** — Copilot provider and grounded response (Khushi) · Must land before K6 and K7 start
-- **P3** — Asset Studio intake (Pragathi) · Module page is a placeholder in P1
-- **P6** — Integrations and Settings/About (Pragathi) · Module pages are placeholders in P1
 
 ## All tasks
 
@@ -45,10 +43,10 @@ Progress: **12/24 done** · 1 in progress · 11 not started
 | [ ] | **K8** | RAG evaluation and AI quality | Khushi | K5, K6, K7 | ⬜ Not started | — | Citation correctness, no-evidence, agent trace |
 | [x] | **P1** | VisualIQ shell and design system | Pragathi | S1 | ✅ Done | PR #3 |  |
 | [x] | **P2** | Overview dashboard | Pragathi | S7 | ✅ Done | PR #13 | Overview dashboard verified from S7 contract fixture: 52/52 frontend tests, typecheck, lint, build; live browser/backend run pending |
-| [ ] | **P3** | Asset Studio intake | Pragathi | S1 | ⬜ Not started | — | Module page is a placeholder in P1 |
+| [x] | **P3** | Asset Studio intake | Pragathi | S1 | ✅ Done | PR #14 | Asset Studio verified: 139/139 backend tests, 75/75 frontend tests, typecheck, lint, build; simulated intake with local metadata persistence; live browser check pending |
 | [ ] | **P4** | Maintenance Center UI | Pragathi | S6, K7 | ⬜ Not started | — | Module page is a placeholder in P1 |
 | [ ] | **P5** | Trace visualization integration | Pragathi | K7 | ⬜ Not started | — | Module page is a placeholder in P1 |
-| [ ] | **P6** | Integrations and Settings/About | Pragathi | S1 | ⬜ Not started | — | Module pages are placeholders in P1 |
+| [x] | **P6** | Integrations and Settings/About | Pragathi | S1 | ✅ Done | PR #14 | Integrations and Settings/About verified: 139/139 backend tests, 75/75 frontend tests, typecheck, lint, build; mock/configuration checks honest, local storage probe real; live browser check pending |
 | [ ] | **P7** | Cross-module UX integration | Pragathi | P1, P2, P3, P4, P5, P6, K4, K6 | ⬜ Not started | — |  |
 | [ ] | **P8** | Release docs and verification | Pragathi | all | ⬜ Not started | — | Final gate |
 

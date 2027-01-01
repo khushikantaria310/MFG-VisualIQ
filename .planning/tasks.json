@@ -22,7 +22,9 @@
       "id": "S2",
       "title": "Roles and plant scope",
       "owner": "Shaman",
-      "deps": ["S1"],
+      "deps": [
+        "S1"
+      ],
       "status": "done",
       "evidence": "PR #4",
       "note": ""
@@ -31,7 +33,9 @@
       "id": "S3",
       "title": "Asset/component API and pump seed",
       "owner": "Shaman",
-      "deps": ["S1"],
+      "deps": [
+        "S1"
+      ],
       "status": "done",
       "evidence": "PR #1",
       "note": ""
@@ -40,7 +44,9 @@
       "id": "S4",
       "title": "3D viewer ownership and pump model",
       "owner": "Shaman",
-      "deps": ["S3"],
+      "deps": [
+        "S3"
+      ],
       "status": "done",
       "evidence": "PR #4",
       "note": ""
@@ -49,7 +55,10 @@
       "id": "S5",
       "title": "Asset Explorer page integration",
       "owner": "Shaman",
-      "deps": ["S3", "S4"],
+      "deps": [
+        "S3",
+        "S4"
+      ],
       "status": "done",
       "evidence": "PR #4",
       "note": ""
@@ -58,7 +67,10 @@
       "id": "S6",
       "title": "Telemetry and escalation preservation",
       "owner": "Shaman",
-      "deps": ["S1", "S2"],
+      "deps": [
+        "S1",
+        "S2"
+      ],
       "status": "done",
       "evidence": "PR #7",
       "note": "Backend verified: 122/122 SQLite + 122/122 PostgreSQL 17; consumer screens pending (P4/P7)"
@@ -67,7 +79,10 @@
       "id": "S7",
       "title": "Dashboard/health API contract",
       "owner": "Shaman",
-      "deps": ["S2", "S3"],
+      "deps": [
+        "S2",
+        "S3"
+      ],
       "status": "done",
       "evidence": "PR #7",
       "note": "Dashboard API verified; P2 Overview pending (Pragathi)"
@@ -76,7 +91,15 @@
       "id": "S8",
       "title": "Foundation verification",
       "owner": "Shaman",
-      "deps": ["S1", "S2", "S3", "S4", "S5", "S6", "S7"],
+      "deps": [
+        "S1",
+        "S2",
+        "S3",
+        "S4",
+        "S5",
+        "S6",
+        "S7"
+      ],
       "status": "in_progress",
       "evidence": "PR #7 · backend/PR-S8.md",
       "note": "SQLite + PostgreSQL 17 + browser/tool gates passed; final S8 recheck pending K2 stability (PR-S8.md). Re-run at P8"
@@ -85,7 +108,9 @@
       "id": "K1",
       "title": "Knowledge contracts and ingestion design",
       "owner": "Khushi",
-      "deps": ["S1"],
+      "deps": [
+        "S1"
+      ],
       "status": "done",
       "evidence": "PR #2",
       "note": "Merged; contract sign-off rows for Shaman/Pragathi still pending"
@@ -94,7 +119,9 @@
       "id": "K2",
       "title": "PDF/TXT/Markdown ingestion",
       "owner": "Khushi",
-      "deps": ["K1"],
+      "deps": [
+        "K1"
+      ],
       "status": "done",
       "evidence": "PR #10",
       "note": "Ingestion verified 129/129 SQLite + PostgreSQL suite; PG 17 host recheck remains with S8 (Shaman)"
@@ -103,7 +130,10 @@
       "id": "K3",
       "title": "Search and retrieval",
       "owner": "Khushi",
-      "deps": ["K2", "S3"],
+      "deps": [
+        "K2",
+        "S3"
+      ],
       "status": "done",
       "evidence": "PR #12",
       "note": "Scoped hybrid retrieval verified 133/133 SQLite + PostgreSQL suite; K4/K5 unblocked"
@@ -112,7 +142,10 @@
       "id": "K4",
       "title": "Knowledge Hub UI",
       "owner": "Khushi",
-      "deps": ["K2", "K3"],
+      "deps": [
+        "K2",
+        "K3"
+      ],
       "status": "todo",
       "evidence": "",
       "note": ""
@@ -121,7 +154,9 @@
       "id": "K5",
       "title": "Copilot provider and grounded response",
       "owner": "Khushi",
-      "deps": ["K3"],
+      "deps": [
+        "K3"
+      ],
       "status": "todo",
       "evidence": "",
       "note": "Must land before K6 and K7 start"
@@ -130,7 +165,10 @@
       "id": "K6",
       "title": "Copilot UI and context",
       "owner": "Khushi",
-      "deps": ["K5", "S4"],
+      "deps": [
+        "K5",
+        "S4"
+      ],
       "status": "todo",
       "evidence": "",
       "note": "Uses CopilotContextSlot from S4/S5"
@@ -139,7 +177,12 @@
       "id": "K7",
       "title": "Explicit agent orchestrator and trace",
       "owner": "Khushi",
-      "deps": ["K5", "S3", "S6", "S7"],
+      "deps": [
+        "K5",
+        "S3",
+        "S6",
+        "S7"
+      ],
       "status": "todo",
       "evidence": "",
       "note": "Critical path; unblocks P4, P5, K8"
@@ -148,7 +191,11 @@
       "id": "K8",
       "title": "RAG evaluation and AI quality",
       "owner": "Khushi",
-      "deps": ["K5", "K6", "K7"],
+      "deps": [
+        "K5",
+        "K6",
+        "K7"
+      ],
       "status": "todo",
       "evidence": "",
       "note": "Citation correctness, no-evidence, agent trace"
@@ -157,7 +204,9 @@
       "id": "P1",
       "title": "VisualIQ shell and design system",
       "owner": "Pragathi",
-      "deps": ["S1"],
+      "deps": [
+        "S1"
+      ],
       "status": "done",
       "evidence": "PR #3",
       "note": ""
@@ -166,7 +215,9 @@
       "id": "P2",
       "title": "Overview dashboard",
       "owner": "Pragathi",
-      "deps": ["S7"],
+      "deps": [
+        "S7"
+      ],
       "status": "done",
       "evidence": "PR #13",
       "note": "Overview dashboard verified from S7 contract fixture: 52/52 frontend tests, typecheck, lint, build; live browser/backend run pending"
@@ -175,16 +226,21 @@
       "id": "P3",
       "title": "Asset Studio intake",
       "owner": "Pragathi",
-      "deps": ["S1"],
-      "status": "todo",
-      "evidence": "",
-      "note": "Module page is a placeholder in P1"
+      "deps": [
+        "S1"
+      ],
+      "status": "done",
+      "evidence": "PR #14",
+      "note": "Asset Studio verified: 139/139 backend tests, 75/75 frontend tests, typecheck, lint, build; simulated intake with local metadata persistence; live browser check pending"
     },
     {
       "id": "P4",
       "title": "Maintenance Center UI",
       "owner": "Pragathi",
-      "deps": ["S6", "K7"],
+      "deps": [
+        "S6",
+        "K7"
+      ],
       "status": "todo",
       "evidence": "",
       "note": "Module page is a placeholder in P1"
@@ -193,7 +249,9 @@
       "id": "P5",
       "title": "Trace visualization integration",
       "owner": "Pragathi",
-      "deps": ["K7"],
+      "deps": [
+        "K7"
+      ],
       "status": "todo",
       "evidence": "",
       "note": "Module page is a placeholder in P1"
@@ -202,16 +260,27 @@
       "id": "P6",
       "title": "Integrations and Settings/About",
       "owner": "Pragathi",
-      "deps": ["S1"],
-      "status": "todo",
-      "evidence": "",
-      "note": "Module pages are placeholders in P1"
+      "deps": [
+        "S1"
+      ],
+      "status": "done",
+      "evidence": "PR #14",
+      "note": "Integrations and Settings/About verified: 139/139 backend tests, 75/75 frontend tests, typecheck, lint, build; mock/configuration checks honest, local storage probe real; live browser check pending"
     },
     {
       "id": "P7",
       "title": "Cross-module UX integration",
       "owner": "Pragathi",
-      "deps": ["P1", "P2", "P3", "P4", "P5", "P6", "K4", "K6"],
+      "deps": [
+        "P1",
+        "P2",
+        "P3",
+        "P4",
+        "P5",
+        "P6",
+        "K4",
+        "K6"
+      ],
       "status": "todo",
       "evidence": "",
       "note": ""
@@ -220,7 +289,31 @@
       "id": "P8",
       "title": "Release docs and verification",
       "owner": "Pragathi",
-      "deps": ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8", "P1", "P2", "P3", "P4", "P5", "P6", "P7"],
+      "deps": [
+        "S1",
+        "S2",
+        "S3",
+        "S4",
+        "S5",
+        "S6",
+        "S7",
+        "S8",
+        "K1",
+        "K2",
+        "K3",
+        "K4",
+        "K5",
+        "K6",
+        "K7",
+        "K8",
+        "P1",
+        "P2",
+        "P3",
+        "P4",
+        "P5",
+        "P6",
+        "P7"
+      ],
       "status": "todo",
       "evidence": "",
       "note": "Final gate"
