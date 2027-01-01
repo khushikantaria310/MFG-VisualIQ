@@ -10,7 +10,7 @@
 - Default branch: `main` (protected; merge through PRs)
 - Features merged on `main`:
   - **S1, S3** — foundation, plant-scoped asset/component APIs, pump seed (PR #1)
-  - **K1** — knowledge contracts and ingestion design (PR #2; contract sign-off rows pending)
+  - **K1** — knowledge contracts and ingestion design (PR #2; cross-owner sign-off waived for POC — see Contract review below)
   - **P1** — VisualIQ shell and design system, 8 module routes (PR #3)
   - **S2, S4, S5** — RBAC/plant scope, interactive 3D viewer (19-part catalog), Asset Explorer (PR #4)
   - Integration sequence corrected (PR #5)
@@ -28,7 +28,7 @@ Canonical tracker: `.planning/TASK-TRACKER.md` (data in `.planning/tasks.json`, 
 | Pragathi | P1 | — | P2–P8 |
 
 **Next up (ready now):** K2 (critical path), P2, P3, P6.
-**Open gate:** record the K1 contract sign-off (Shaman, Pragathi) and the remaining S1–S8 reviewer sign-offs in `.planning/contracts/CONTRACTS-INDEX.md` before K2/P2 dependents proceed.
+**Contract review (POC waiver):** Cross-owner sign-off rows in `.planning/contracts/CONTRACTS-INDEX.md` are waived for this POC. Author-verified contracts, generated OpenAPI and tests are the acceptance basis; consumers confirm compatibility through their implementation PRs (K2 for K1/S1, P2 for S7, P4 for S6). Retrospective sign-off, if desired, moves to P8.
 **Parked:** S8 final gate — backend/PostgreSQL/browser/tool gates passed in PR #7; recheck after K2 stabilises (and re-run at P8).
 
 Run `node scripts/task-tracker.mjs` for a live summary and `node scripts/task-tracker.mjs done <ID> --evidence "PR #<n>"` to mark a merged task done.
@@ -39,7 +39,7 @@ Every completed task must record the exact command run and result. Planned, simu
 
 ## Next actions
 
-1. Record K1 contract sign-off (Shaman, Pragathi) and the remaining S1–S8 sign-off rows in `.planning/contracts/CONTRACTS-INDEX.md`.
+1. Contract review is waived for this POC (see waiver above); consumers confirm contract compatibility in their implementation PRs.
 2. Complete K2 (Khushi, critical path), P2, P3 and P6 (Pragathi) in parallel; coordinate the next migration revision after `s6_work_order_drafts` and the S8 verifier pin.
 3. After K2 stabilises: S8 final recheck (Shaman) and K3.
 4. After K2/K3: K4 and K5; then K6/K7; then P4/P5/K8; then P7; then P8.
