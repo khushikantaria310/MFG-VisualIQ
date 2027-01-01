@@ -11,6 +11,7 @@ const AssetsPage = lazy(() => import('@/pages/AssetsPage'));
 const AssetDetailPage = lazy(() => import('@/pages/AssetDetailPage'));
 const StudioPage = lazy(() => import('@/pages/StudioPage'));
 const KnowledgePage = lazy(() => import('@/pages/KnowledgePage'));
+const CopilotPage = lazy(() => import('@/pages/CopilotPage'));
 const IntegrationsPage = lazy(() => import('@/pages/IntegrationsPage'));
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
 
@@ -23,10 +24,11 @@ export function AppRoutes() {
         <Route path="/assets/:id" element={<Suspense fallback="Loading asset…"><AssetDetailPage /></Suspense>} />
         <Route path="/studio" element={<Suspense fallback="Loading studio…"><StudioPage /></Suspense>} />
         <Route path="/knowledge" element={<Suspense fallback="Loading knowledge…"><KnowledgePage /></Suspense>} />
+        <Route path="/copilot" element={<Suspense fallback="Loading copilot…"><CopilotPage /></Suspense>} />
         <Route path="/integrations" element={<Suspense fallback="Loading integrations…"><IntegrationsPage /></Suspense>} />
         <Route path="/settings" element={<Suspense fallback="Loading settings…"><SettingsPage /></Suspense>} />
         {NAVIGATION_ITEMS.filter(
-          (item) => !['assets', 'overview', 'studio', 'knowledge', 'integrations', 'settings'].includes(item.id),
+          (item) => !['assets', 'overview', 'studio', 'knowledge', 'copilot', 'integrations', 'settings'].includes(item.id),
         ).map((item) => (
           <Route
             key={item.id}

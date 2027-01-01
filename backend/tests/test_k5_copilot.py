@@ -100,9 +100,12 @@ def test_copilot_returns_grounded_answer_with_real_citations(client: TestClient,
         assert chunk is not None and chunk.document_id == doc_id
         assert top["excerpt"] == chunk.chunk_text[:500]
 
-    # The same local deterministic request returns identical output.
+    # The same local deterministic request returns identical output (new run id per request).
     repeat = call(client, "POST", "/copilot/chat", json=payload).json()
-    assert repeat == body
+    assert repeat["run_id"] != body["run_id"]
+    assert {k: v for k, v in repeat.items() if k != "run_id"} == {
+        k: v for k, v in body.items() if k != "run_id"
+    }
 
 
 def test_copilot_abstains_without_approved_evidence(client: TestClient, isolated_url):

@@ -2,6 +2,7 @@ import { Download } from 'lucide-react';
 import { type AssetDetail, type DocumentItem, type Links, type Part, type Rule, useResource } from '@/api/assets';
 import { RequestState } from './RequestState';
 import { CopilotContextSlot } from './CopilotContextSlot';
+import { CopilotPanel } from '../copilot/CopilotPanel';
 
 export function Fields({ values }: { values: Record<string, unknown>; }) {
   return <dl className="grid gap-3 text-sm wrap-anywhere">{Object.entries(values).map(([name, value]) =>
@@ -46,6 +47,6 @@ export function ComponentMetadataPanel({ asset, part, parts }: { asset: AssetDet
     <CopilotContextSlot context={{
       assetId: asset.id, assetName: asset.name, modelKey: asset.model_key,
       componentId: part?.component_id ?? null, typePartId: part?.id ?? null, partLabel: part?.label ?? null
-    }} />
+    }} render={(context) => <div className="mt-3"><CopilotPanel context={context} compact /></div>} />
   </aside>;
 }
