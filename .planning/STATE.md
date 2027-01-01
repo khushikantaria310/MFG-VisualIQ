@@ -1,8 +1,8 @@
 # State: MFG VisualIQ
 
 **Last updated:** 2027-01-01
-**Current phase:** Knowledge/Copilot backend and Knowledge Hub UI in review (K4/K5); K6 Copilot UI and K7 agent trace next
-**Overall status:** 🟢 16/24 tasks done · 1 in progress · 7 not started — see `.planning/TASK-TRACKER.md`
+**Current phase:** Knowledge/Copilot/agent workflow complete (K1–K7) in review; K8 RAG evaluation and P4/P5 UI next
+**Overall status:** 🟢 18/24 tasks done · 1 in progress · 5 not started — see `.planning/TASK-TRACKER.md`
 
 ## Repository status
 
@@ -24,6 +24,8 @@
   - **P6** — Integrations and Settings/About at `/integrations` and `/settings`: honest mock/configured status cards and checks (`GET /api/v1/integrations`, `POST /api/v1/integrations/{id}/test`), real local-storage probe, Azure configuration-only checks, plus POC/provider/data-location/version/stack/limitations/no-machine-control details (`GET /api/v1/settings/about`); 139/139 backend tests, 75/75 frontend tests, typecheck, lint and build pass (PR #14; live browser run pending)
   - **K4** — Knowledge Hub UI at `/knowledge` plus `GET/POST/DELETE /api/v1/knowledge/documents`: scoped listing/filters/pagination, generic scope upload dispatch, delete, upload form with validation, ingestion/provenance/approval status list, cited search panel, view-only/managers states; 145/145 backend + 80/80 frontend tests, typecheck, lint, build and `verify_s8 --sqlite` pass (PR #15; live browser run pending)
   - **K5** — grounded local Copilot `POST /api/v1/copilot/chat`: deterministic local provider over K3 approved citations, verbatim excerpts, sourced facts/hypotheses/suggested actions, follow-ups, asset/component context, explicit abstention with empty citations, `Local demo AI mode` label; 145/145 backend + 80/80 frontend tests, typecheck, lint, build and `verify_s8 --sqlite` pass (PR #15; Azure provider optional/unwired; live browser run pending)
+  - **K6** — Copilot UI at `/copilot` + Asset Explorer slot: reusable `CopilotPanel` with grounded answers, citation source previews/download links, sections, follow-ups, abstention and scoped errors, asset/component context selector, and compact panel in `CopilotContextSlot`; 149/149 backend + 83/83 frontend tests, typecheck, lint, build and `verify_s8 --sqlite` pass (PR #16; live browser run pending)
+  - **K7** — explicit bounded agent orchestrator/trace in `backend/app/agents/`: fixed allowlisted steps (Asset Context, Knowledge Retrieval, Diagnostic Assistant, Parts Lookup, optional Maintenance Draft), simulated-duration labels, source refs, local JSON run store under `STORAGE_DIR/copilot-runs`, `run_id` on chat, `GET /api/v1/copilot/runs/{run_id}` with org/plant scope; 149/149 backend + 83/83 frontend tests, typecheck, lint, build and `verify_s8 --sqlite` pass (PR #16; local JSON persistence, no migration; live browser run pending)
 
 ## Task completion
 
@@ -31,13 +33,13 @@ Canonical tracker: `.planning/TASK-TRACKER.md` (data in `.planning/tasks.json`, 
 
 | Owner | Done | In progress | Remaining |
 |---|---|---|---|
-| Shaman | S1–S7 | S8 (final recheck + PG 17 host run after K2/K3) | — |
-| Khushi | K1, K2, K3, K4, K5 | — | K6, K7, K8 |
+| Shaman | S1–S7 | S8 (final recheck + PG 17 host run after K2–K7) | — |
+| Khushi | K1, K2, K3, K4, K5, K6, K7 | — | K8 |
 | Pragathi | P1, P2, P3, P6 | — | P4, P5, P7, P8 |
 
-**Next up (ready now):** S8 final verification (Shaman), K6 (Copilot UI), K7 (agent orchestrator and trace).
+**Next up (ready now):** S8 final verification (Shaman), K8 (RAG evaluation and AI quality), P4 (Maintenance Center UI), P5 (Trace visualization integration). P7 and P8 remain blocked.
 **Contract review (POC waiver):** Cross-owner sign-off rows in `.planning/contracts/CONTRACTS-INDEX.md` are waived for this POC. Author-verified contracts, generated OpenAPI and tests are the acceptance basis; consumers confirm compatibility through their implementation PRs (P2 for S7 in PR #13, P4 for S6). Retrospective sign-off, if desired, moves to P8.
-**Parked:** S8 final gate — backend/PostgreSQL/browser/tool gates passed in PR #7; K2/K3/K4/K5 passed SQLite + local disposable PostgreSQL run (PG 18) and `verify_s8 --sqlite`; Shaman's host PostgreSQL 17 run, `verify_s8` dev-upgrade branch `s6 → 0006`, and final S8 recheck remain (re-run at P8).
+**Parked:** S8 final gate — backend/PostgreSQL/browser/tool gates passed in PR #7; K2–K7 passed SQLite + local disposable PostgreSQL run (PG 18) and `verify_s8 --sqlite`; Shaman's host PostgreSQL 17 run, `verify_s8` dev-upgrade branch `s6 → 0006`, and final S8 recheck remain (re-run at P8).
 
 Run `node scripts/task-tracker.mjs` for a live summary and `node scripts/task-tracker.mjs done <ID> --evidence "PR #<n>"` to mark a merged task done.
 
@@ -47,10 +49,11 @@ Every completed task must record the exact command run and result. Planned, simu
 
 ## Next actions
 
-1. **K6 — Copilot UI and context (Khushi)**: Copilot UI using `/api/v1/copilot/chat`, citations/source previews, follow-ups, and selected asset/component context via `CopilotContextSlot`; uses S4/S5 viewer selection.
-2. **K7 — Explicit agent orchestrator and trace (Khushi)**: bounded specialist steps with status/source refs/simulated-duration label; unblocks P4/P5 and K8.
-3. **K8 — RAG evaluation and AI quality (Khushi)**: golden questions, citation correctness, no-evidence abstention, agent trace tests after K6/K7.
-4. **Pragathi**: P4/P5 wait on K7; P7 waits on K4/K6 + P1–P6; P8 final gate; doc-drift fixes can ride along.
-5. **Shaman**: host PostgreSQL 17 suite + S8 final recheck; extend `verify_s8.py` dev-upgrade branch for `s6 → 0006`.
-6. Fix documentation drift before release: README port/P1 status, root vs `backend/.env.example`, `docs/POC_LIMITATIONS_AND_PRODUCTION_BACKLOG.md`, Playwright config/e2e spec.
-7. Keep tracker updates in the task PR itself; mark merged tasks done with `node scripts/task-tracker.mjs done <ID> --evidence "PR #<n>"`.
+1. **K8 — RAG evaluation and AI quality (Khushi)**: golden question set, citation correctness/no-evidence abstention tests, agent-trace assertions, eval script/docs with honestly reported results.
+2. **P4 — Maintenance Center UI (Pragathi)**: work-order draft/edit/submit/approve/reject/hold/QA-close/history journey using S6 APIs + `openapi-work-orders.json`.
+3. **P5 — Trace visualization integration (Pragathi)**: trace timeline/cards from `GET /api/v1/copilot/runs/{run_id}` using K7 steps/simulated-duration labels/sources.
+4. **P7 — Cross-module UX integration (Pragathi)**: after P4/P5 + K4/K6; role landing, live WS wiring, demo labels, viewer embedding, no dead controls.
+5. **P8 — Release docs and verification (Pragathi)**: README rewrite, Windows/macOS/Linux setup/reset, limitations/backlog doc, Playwright config/happy path, final gates.
+6. **Shaman**: host PostgreSQL 17 suite + S8 final recheck; extend `verify_s8.py` dev-upgrade branch for `s6 → 0006`; review K6/K7 scope/auth integration.
+7. Fix documentation drift before release: README port/P1 status, root vs `backend/.env.example`, `docs/POC_LIMITATIONS_AND_PRODUCTION_BACKLOG.md`, Playwright config/e2e spec.
+8. Keep tracker updates in the task PR itself; mark merged tasks done with `node scripts/task-tracker.mjs done <ID> --evidence "PR #<n>"`.
