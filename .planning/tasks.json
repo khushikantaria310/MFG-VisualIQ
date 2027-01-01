@@ -95,9 +95,9 @@
       "title": "PDF/TXT/Markdown ingestion",
       "owner": "Khushi",
       "deps": ["K1"],
-      "status": "todo",
-      "evidence": "",
-      "note": "Implement on S1 on_document_uploaded hook; critical path"
+      "status": "done",
+      "evidence": "PR #10",
+      "note": "Ingestion verified 129/129 SQLite + PostgreSQL suite; PG 17 host recheck remains with S8 (Shaman)"
     },
     {
       "id": "K3",
