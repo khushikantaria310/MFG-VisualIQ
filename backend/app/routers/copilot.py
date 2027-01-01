@@ -1,6 +1,8 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from app.agents.schemas import CopilotRunOut
+from app.agents.store import load_run
 from app.copilot.schemas import CopilotChatIn, CopilotChatOut
 from app.copilot.service import chat
 from app.database import get_db
@@ -34,3 +36,12 @@ def chat_with_copilot(
         message=body.message,
         top_k=body.top_k,
     )
+
+
+@router.get("/runs/{run_id}", response_model=CopilotRunOut, dependencies=auth_schemes, responses=read_errors)
+def get_copilot_run(
+    run_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_any_role),
+) -> CopilotRunOut:
+    return load_run(db, current_user, run_id)

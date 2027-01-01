@@ -1,26 +1,11 @@
-"""K5 grounded Copilot service: retrieve approved evidence, then answer or abstain."""
+"""K5/K7 grounded Copilot service backed by the bounded agent orchestrator."""
 
 from sqlalchemy.orm import Session
 
-from app.copilot.providers import get_provider
-from app.copilot.schemas import CopilotChatOut, CopilotContextOut, CopilotSections
+from app.agents.orchestrator import run_agent
+from app.copilot.schemas import CopilotChatOut
 from app.knowledge.context import KnowledgeContext
-from app.knowledge.retrieval import search_knowledge
 from app.models import User
-
-
-def _context_out(context: KnowledgeContext) -> CopilotContextOut | None:
-    if context.asset is None and context.part is None:
-        return None
-    return CopilotContextOut(
-        asset_id=context.asset.id if context.asset else None,
-        asset_name=context.asset.name if context.asset else None,
-        asset_tag=context.asset.tag if context.asset else None,
-        plant_id=context.asset.plant_id if context.asset else context.plant_id,
-        type_part_id=context.part.id if context.part else None,
-        component_id=context.part.component_id if context.part else None,
-        component_label=context.part.label if context.part else None,
-    )
 
 
 def chat(
@@ -31,30 +16,23 @@ def chat(
     message: str,
     top_k: int = 5,
 ) -> CopilotChatOut:
-    citations = search_knowledge(
+    run = run_agent(
         db,
-        org_id=current_user.org_id,
-        plant_id=context.plant_id,
-        query=message,
-        limit=top_k,
-        asset=context.asset,
-        part=context.part,
+        current_user=current_user,
+        context=context,
+        message=message,
+        top_k=top_k,
     )
-    provider = get_provider()
-    generated = provider.generate(message, citations)
     return CopilotChatOut(
-        mode=provider.mode,
-        mode_label="Local demo AI mode",
-        provider=provider.name,
-        grounded=generated.grounded,
-        abstained=generated.abstained,
-        answer=generated.answer,
-        citations=citations,
-        sections=CopilotSections(
-            sourced_facts=generated.facts,
-            hypotheses=generated.hypotheses,
-            suggested_actions=generated.actions,
-        ),
-        follow_ups=generated.follow_ups,
-        context=_context_out(context),
+        run_id=run.run_id,
+        mode=run.mode,
+        mode_label=run.mode_label,
+        provider=run.provider,
+        grounded=run.grounded,
+        abstained=run.abstained,
+        answer=run.answer,
+        citations=run.citations,
+        sections=run.sections,
+        follow_ups=run.follow_ups,
+        context=run.context,
     )

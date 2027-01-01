@@ -131,18 +131,18 @@
       "title": "Copilot UI and context",
       "owner": "Khushi",
       "deps": ["K5", "S4"],
-      "status": "todo",
-      "evidence": "",
-      "note": "Uses CopilotContextSlot from S4/S5"
+      "status": "done",
+      "evidence": "PR #16",
+      "note": "Copilot UI/context verified: 149 backend + 83 frontend tests, typecheck, lint, build; live browser run pending"
     },
     {
       "id": "K7",
       "title": "Explicit agent orchestrator and trace",
       "owner": "Khushi",
       "deps": ["K5", "S3", "S6", "S7"],
-      "status": "todo",
-      "evidence": "",
-      "note": "Critical path; unblocks P4, P5, K8"
+      "status": "done",
+      "evidence": "PR #16",
+      "note": "Bounded agent trace + scoped runs verified: 149 backend + 83 frontend tests, verify_s8 --sqlite; local JSON run store; unblocks P4/P5/K8"
     },
     {
       "id": "K8",

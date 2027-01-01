@@ -40,6 +40,7 @@ class CopilotContextOut(BaseModel):
 class CopilotChatOut(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    run_id: str = Field(pattern=r"^[0-9a-f]{32}$")
     mode: Literal["local_deterministic"] = "local_deterministic"
     mode_label: str = "Local demo AI mode"
     provider: str = "local-deterministic"
