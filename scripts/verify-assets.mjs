@@ -34,7 +34,12 @@ try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     page.setDefaultTimeout(60000);
     page.on('pageerror', e => { errors.push(e.message); console.log(e.message.slice(0, 250)); });
-    page.on('response', r => { if (r.status() >= 400 && !(r.status() === 401 && new URL(r.url()).pathname === '/api/v1/assets')) errors.push([r.status(), r.url()]); });
+    let signingIn = true;
+    page.on('response', r => {
+      const path = new URL(r.url()).pathname;
+      if (signingIn && r.status() === 401 && ['/api/v1/assets', '/api/v1/auth/me'].includes(path)) return;
+      if (r.status() >= 400) errors.push([r.status(), r.url()]);
+    });
     page.on('console', msg => {
       if (msg.location().url.endsWith('/favicon.ico')) return; // Existing shell has no favicon.
       if (msg.type() === 'error' && !msg.text().includes('401')) { errors.push(msg.text()); console.log(msg.location().url, msg.text().slice(0, 200)); }
@@ -43,6 +48,7 @@ try {
     await page.getByLabel('Email').fill(role + '@example.com');
     await page.getByLabel('Password').fill(secret);
     const button = name => page.getByRole('button', { name, exact: true });
+    signingIn = false;
     await button('Sign in').click();
     const asset = tag => page.getByRole('link').filter({ hasText: tag });
     await asset('NIS-01').waitFor().catch(async error => { console.log((await page.locator('main').innerText()).slice(-400)); throw error; });
@@ -59,7 +65,8 @@ try {
       if (model) assert(peak <= 95);
       await page.screenshot({ path: resolve(output, name + '.png'), fullPage: true });
       if (model) assert(calls > 0 && calls <= 95);
-      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name + ' overflow');
+      const [width, viewport] = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+      if (width > viewport) errors.push(`${name} overflow: ${width}px at ${viewport}px`);
     }
     if (role === 'admin') {
       // Exercise the real cookie, adapter and Vite upgrade path on the disposable backend.
@@ -147,6 +154,23 @@ try {
         await capture(name);
         await page.getByRole('slider').press('End');
         await capture(name + '-exploded');
+      }
+    }
+    if (role === 'admin') {
+      for (const [path, title] of Object.entries({
+        '/': 'Overview', '/studio': 'Asset Studio', '/knowledge': 'Knowledge Hub',
+        '/copilot': 'Manufacturing Copilot', '/maintenance': 'Maintenance Center',
+        '/integrations': 'Integrations', '/settings': 'Settings/About',
+      })) {
+        await page.goto(new URL(path, url).href);
+        await page.getByRole('heading', { name: title, exact: true }).first().waitFor();
+        console.log('PASS', title);
+        if (path === '/copilot') {
+          await page.getByLabel('Ask about maintenance evidence').fill('How do I inspect pump bearings?');
+          await button('Ask Copilot').click();
+          await page.locator('[aria-label="Trace step timeline"]').waitFor();
+          console.log('PASS agent trace');
+        }
       }
     }
     await page.close();
