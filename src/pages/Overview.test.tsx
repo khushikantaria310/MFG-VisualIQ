@@ -81,8 +81,8 @@ it('renders seeded metrics, status breakdowns, activity, quick actions and demo 
   });
   const alertRows = within(alertStatus).getAllByRole('listitem');
   expect(alertRows).toHaveLength(3);
-  expect(alertRows[0]).toHaveTextContent('Emergency (4h)');
-  expect(alertRows[1]).toHaveTextContent('Warning (24h auto)');
+  expect(alertRows[0]).toHaveTextContent('Emergency · default 4 h');
+  expect(alertRows[1]).toHaveTextContent('Warning · default auto-approval 24 h');
   expect(alertRows[2]).toHaveTextContent('Inspection alert');
 
   const activity = screen.getByRole('region', { name: 'Recent activity' });

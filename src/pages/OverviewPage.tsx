@@ -85,8 +85,8 @@ const WORK_ORDER_LABELS: Record<keyof WorkOrderCounts, string> = {
 };
 
 const ALERT_LABELS: Record<keyof AlertCounts, string> = {
-  EMERGENCY_4H: 'Emergency (4h)',
-  WARNING_24H_AUTO: 'Warning (24h auto)',
+  EMERGENCY_4H: 'Emergency · default 4 h',
+  WARNING_24H_AUTO: 'Warning · default auto-approval 24 h',
   INSPECTION_ALERT: 'Inspection alert',
 };
 
@@ -337,7 +337,7 @@ export default function OverviewPage() {
             />
             <BreakdownCard
               title="Open alerts by tier"
-              description="Open inspection and telemetry alerts."
+              description="Open inspection and telemetry alerts. Individual rules can override the default times."
               rows={(
                 Object.keys(ALERT_LABELS) as (keyof AlertCounts)[]
               ).map((key) => ({
