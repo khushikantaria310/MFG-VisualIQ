@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowUpRight, Search } from 'lucide-react';
+import { canManage, useSession } from '@/api/auth';
+import { buttonVariants } from '@/components/ui/button-variants';
 import { filterOptions, useResource, type AssetPage } from '@/api/assets';
 import { RequestState } from '@/components/assets/RequestState';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -13,6 +15,7 @@ const names = ['Plant', 'Asset type', 'Model', 'Status'];
 type Options = Awaited<ReturnType<typeof filterOptions>>;
 
 export default function AssetsPage() {
+  const manager = canManage(useSession()?.data);
   const [params, setParams] = useSearchParams();
   const [term, setTerm] = useState(params.get('q') ?? '');
   useEffect(() => {
@@ -50,7 +53,7 @@ export default function AssetsPage() {
   }
   const choices = [options?.plants, options?.types, options?.models, new Map([['active', 'Active'], ['inactive', 'Inactive']])];
   return <div className="space-y-5">
-    <PageHeader eyebrow="Equipment register" title="Asset Explorer" actions={data && <Badge variant="info">{data.total} assets</Badge>} />
+    <PageHeader eyebrow="Equipment register" title="Asset Explorer" actions={<>{data && <Badge variant="info">{data.total} assets</Badge>}{manager && <Link className={buttonVariants()} to="/administration/assets/new">Register asset</Link>}</>} />
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <div className="relative sm:col-span-2 xl:col-span-3">
         <Search className="absolute top-3 left-3 text-ink-muted" size={16} />

@@ -17,6 +17,11 @@ export interface SessionState {
   data?: CurrentUser;
   error?: Error;
   retry: () => void;
+  signedIn?: (user: CurrentUser) => void;
+}
+
+export function canManage(user?: CurrentUser) {
+  return user?.role === 'admin' || (user?.role === 'plant_admin' && user.plant_id !== null);
 }
 
 export interface RoleWorkspace {

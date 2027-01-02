@@ -5,6 +5,7 @@ import { AppShell } from '@/app/AppShell';
 import { WorkspaceProvider } from '@/app/WorkspaceProvider';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 
+const AdministrationPage = lazy(() => import('@/pages/AdministrationPage'));
 const OverviewPage = lazy(() => import('@/pages/OverviewPage'));
 const AssetsPage = lazy(() => import('@/pages/AssetsPage'));
 const AssetDetailPage = lazy(() => import('@/pages/AssetDetailPage'));
@@ -23,6 +24,7 @@ export function AppRoutes() {
           <Route path="/" element={<Suspense fallback="Loading overview…"><OverviewPage /></Suspense>} />
           <Route path="/assets" element={<Suspense fallback="Loading assets…"><AssetsPage /></Suspense>} />
           <Route path="/assets/:id" element={<Suspense fallback="Loading asset…"><AssetDetailPage /></Suspense>} />
+          <Route path="/administration/*" element={<Suspense fallback="Loading administration…"><AdministrationPage /></Suspense>} />
           <Route path="/studio" element={<Suspense fallback="Loading studio…"><StudioPage /></Suspense>} />
           <Route path="/knowledge" element={<Suspense fallback="Loading knowledge…"><KnowledgePage /></Suspense>} />
           <Route path="/copilot" element={<Suspense fallback="Loading copilot…"><CopilotPage /></Suspense>} />

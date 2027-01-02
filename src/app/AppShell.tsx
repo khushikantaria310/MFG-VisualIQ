@@ -1,10 +1,11 @@
 import { ArrowUpRight, Factory, Menu, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 
-import { getNavigationItem, NAVIGATION_ITEMS } from '@/app/navigation';
+import { getNavigationItem, navigationFor } from '@/app/navigation';
 import { useLiveEvents } from '@/app/liveEventsContext';
 import {
+  canManage,
   ROLE_LABELS,
   ROLE_WORKSPACES,
   useSession,
@@ -14,6 +15,9 @@ import {
   liveEventSummary,
   type LiveConnectionStatus,
 } from '@/api/liveEvents';
+import { ApiError, request } from '@/api/assets';
+import { RequestState } from '@/components/assets/RequestState';
+import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/cn';
 
@@ -73,7 +77,7 @@ function SidebarNavigation({ onNavigate }: { onNavigate?: () => void }) {
           Modules
         </p>
         <ul className="space-y-1">
-          {NAVIGATION_ITEMS.map((item) => {
+          {navigationFor(canManage(user)).map((item) => {
             const Icon = item.icon;
 
             return (
@@ -231,10 +235,13 @@ function LiveStreamBar() {
 }
 
 export function AppShell() {
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const location = useLocation();
+  const navigate = useNavigate();
   const currentItem = getNavigationItem(location.pathname);
   const session = useSession();
   const user = session?.data;
@@ -346,6 +353,19 @@ export function AppShell() {
                     {ROLE_LABELS[user.role]}
                   </Badge>
                 ) : null}
+                {user && <Button size="sm" variant="secondary" disabled={loggingOut} onClick={async () => {
+                  setLoggingOut(true);
+                  setLogoutError(false);
+                  try {
+                    await request('auth/logout', { method: 'POST' });
+                    session?.retry();
+                    navigate('/', { replace: true });
+                  } catch {
+                    setLogoutError(true);
+                  } finally {
+                    setLoggingOut(false);
+                  }
+                }}>Sign out</Button>}
                 <Badge variant="outline" className="hidden shrink-0 sm:inline-flex">
                   POC mode
                 </Badge>
@@ -370,7 +390,13 @@ export function AppShell() {
             tabIndex={-1}
             className="flex-1 px-4 py-6 focus:outline-none sm:px-6 lg:px-8 lg:py-8"
           >
-            <Outlet />
+            {logoutError && <p role="alert">Sign out failed. Check the connection and try again.</p>}
+            {session?.error instanceof ApiError && session.error.status === 401 ? (
+              <section className="mx-auto max-w-sm rounded-xl border border-line bg-panel p-6">
+                <h1 className="text-xl font-semibold">Sign in to VisualIQ</h1>
+                <RequestState error={session.error} retry={session.retry} />
+              </section>
+            ) : <Outlet />}
           </main>
         </div>
       </div>

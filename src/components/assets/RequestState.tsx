@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { ApiError, request } from '@/api/assets';
+import { useSession, type CurrentUser } from '@/api/auth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
-function DevSignIn({ retry }: { retry: () => void; }) {
+function SignIn({ retry }: { retry: () => void; }) {
+  const session = useSession();
   const [failed, setFailed] = useState(false);
   const [pending, setPending] = useState(false);
   return <form className="grid max-w-sm gap-3" onSubmit={async e => {
@@ -11,8 +13,9 @@ function DevSignIn({ retry }: { retry: () => void; }) {
     const body = JSON.stringify(Object.fromEntries(new FormData(e.currentTarget)));
     setPending(true);
     try {
-      await request('auth/login', { method: 'POST', body, headers: { 'Content-Type': 'application/json' } });
-      retry();
+      const account = await request<CurrentUser>('auth/login', { method: 'POST', body, headers: { 'Content-Type': 'application/json' } });
+      if (session?.signedIn) session.signedIn(account);
+      else retry();
     } catch { setFailed(true); }
     finally { setPending(false); }
   }}>
@@ -30,7 +33,7 @@ export function RequestState({ error, retry }: { error?: Error; retry: () => voi
   </div>;
   return <div className="space-y-4 py-4 text-sm">
     <p role="alert">{error instanceof ApiError ? error.message : 'Backend offline or unreachable.'}</p>
-    {import.meta.env.DEV && error instanceof ApiError && error.status === 401 ?
-      <DevSignIn retry={retry} /> : <Button variant="secondary" onClick={retry}>Retry</Button>}
+    {error instanceof ApiError && error.status === 401 ?
+      <SignIn retry={retry} /> : <Button variant="secondary" onClick={retry}>Retry</Button>}
   </div>;
 }
