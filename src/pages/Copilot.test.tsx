@@ -114,6 +114,20 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it('hydrates asset and component context from deep-link query parameters', async () => {
+  setupFetch();
+  render(
+    <MemoryRouter initialEntries={['/copilot?asset=3&component=impeller']}>
+      <CopilotPage />
+    </MemoryRouter>,
+  );
+
+  expect(await screen.findByLabelText('Asset context')).toHaveValue('3');
+  await waitFor(() =>
+    expect(screen.getByLabelText('Component context')).toHaveValue('impeller'),
+  );
+});
+
 it('asks a grounded question, shows citations/sections/follow-ups, and submits follow-ups', async () => {
   const user = userEvent.setup();
   const { postBodies } = setupFetch({

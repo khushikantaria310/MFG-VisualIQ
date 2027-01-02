@@ -1,6 +1,8 @@
 import { ArrowUpRight, CheckCircle2, Circle, RefreshCw } from 'lucide-react';
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 
+import { ROLE_LABELS, ROLE_WORKSPACES, useSession } from '@/api/auth';
 import {
   useDashboard,
   type AlertCounts,
@@ -9,6 +11,7 @@ import {
   type DashboardQuickAction,
   type WorkOrderCounts,
 } from '@/api/dashboard';
+import { useLiveEventsOptional } from '@/app/liveEventsContext';
 import { RequestState } from '@/components/assets/RequestState';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Badge } from '@/components/ui/badge';
@@ -87,8 +90,15 @@ const ALERT_LABELS: Record<keyof AlertCounts, string> = {
   INSPECTION_ALERT: 'Inspection alert',
 };
 
-// Routes rendered as full modules today. The API advertises upcoming modules too.
-const IMPLEMENTED_ROUTES = new Set(['/assets', '/studio']);
+const IMPLEMENTED_ROUTES = new Set([
+  '/assets',
+  '/studio',
+  '/knowledge',
+  '/copilot',
+  '/maintenance',
+  '/integrations',
+  '/settings',
+]);
 
 const timestampFormatter = new Intl.DateTimeFormat(undefined, {
   dateStyle: 'medium',
@@ -193,8 +203,55 @@ function QuickActionCard({ action }: { action: DashboardQuickAction }) {
   );
 }
 
+function RoleWorkspaceCard() {
+  const session = useSession();
+  const user = session?.data;
+  if (!user) return null;
+  const workspace = ROLE_WORKSPACES[user.role];
+
+  return (
+    <section aria-label="Role workspace landing">
+      <Card className="border-accent/25 bg-accent/5">
+        <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold tracking-[0.16em] text-accent uppercase">
+              Your role landing · {ROLE_LABELS[user.role]}
+            </p>
+            <h2 className="mt-1 text-base font-semibold text-ink">
+              {workspace.title}
+            </h2>
+            <p className="mt-1 max-w-2xl text-sm leading-relaxed text-ink-muted">
+              {workspace.description}
+            </p>
+            <p className="mt-1.5 text-xs text-ink-subtle">
+              {`${user.full_name} · ${
+                user.plant_id === null
+                  ? 'Organization-wide scope'
+                  : `Plant #${user.plant_id} scope`
+              }`}
+            </p>
+          </div>
+          <Link
+            to={workspace.path}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-xs font-medium text-canvas transition-colors hover:bg-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            {workspace.cta}
+            <ArrowUpRight className="size-3.5" aria-hidden="true" />
+          </Link>
+        </CardContent>
+      </Card>
+    </section>
+  );
+}
+
 export default function OverviewPage() {
   const { data, error, retry } = useDashboard();
+  const live = useLiveEventsOptional();
+  const liveRevision = live?.revision ?? 0;
+
+  useEffect(() => {
+    if (liveRevision > 0) retry();
+  }, [liveRevision, retry]);
 
   const scopeLabel = data
     ? data.plant_id === null
@@ -238,6 +295,8 @@ export default function OverviewPage() {
               <p>{data.demo_notice}</p>
             </div>
           ) : null}
+
+          <RoleWorkspaceCard />
 
           <section aria-label="Key metrics">
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">

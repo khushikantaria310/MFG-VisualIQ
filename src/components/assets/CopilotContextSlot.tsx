@@ -15,7 +15,7 @@ export function CopilotContextSlot({ context, render }: { context: CopilotContex
     <summary className="cursor-pointer font-medium"><Bot size={16} className="mr-2 inline text-accent" />Copilot context</summary>
     {render ? render(context) : <div className="mt-3 space-y-1 text-xs">
       <p>{context.assetName} · {context.partLabel ?? 'Entire asset'}</p>
-      <p className="text-ink-muted">Copilot integration pending.</p>
+      <p className="text-ink-muted">Ask the embedded Copilot panel to query approved evidence for this context.</p>
     </div>}
   </details>;
 }

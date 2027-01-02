@@ -8,6 +8,7 @@ import { ComponentMetadataPanel, Documents, Fields, Rules } from '@/components/a
 import { RequestState } from '@/components/assets/RequestState';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button-variants';
 
 const tabs = ['Overview', 'Rules', 'Documents', 'Details'];
 
@@ -50,6 +51,20 @@ function Workspace({ id }: { id: string; }) {
       <span className="text-sm text-ink-muted">{asset.plant_name}</span>
       <Badge variant={asset.status === 'active' ? 'success' : 'default'}>{asset.status}</Badge>
       {asset.is_demo && <Badge variant="demo">Demo</Badge>}
+      <div className="ml-auto flex flex-wrap gap-2">
+        <Link
+          to={`/maintenance?asset=${asset.id}${selected ? `&component=${encodeURIComponent(selected)}` : ''}`}
+          className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+        >
+          Create maintenance draft
+        </Link>
+        <Link
+          to={`/copilot?asset=${asset.id}${selected ? `&component=${encodeURIComponent(selected)}` : ''}`}
+          className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+        >
+          Open in Copilot
+        </Link>
+      </div>
     </header>
     <div role="tablist" aria-label="Asset sections" className="flex gap-4 border-b border-line text-[13px] sm:gap-7 sm:text-sm">
       {tabs.map((name, i) => <button key={name} role="tab" id={'tab-' + i} aria-controls="asset-panel" aria-selected={tab === i} tabIndex={tab === i ? 0 : -1}

@@ -3,6 +3,7 @@ import { subscribeLiveEvents } from './liveEvents';
 
 const sockets: FakeSocket[] = [];
 class FakeSocket {
+  onopen!: () => void;
   onmessage!: (e: { data: string }) => void;
   onclose!: (e: { code: number }) => void;
   close = vi.fn();
@@ -61,5 +62,40 @@ it.each([4401, 4403, 1000])('stops retrying on %i', code => {
   sockets[0].onclose({ code });
   vi.runAllTimers();
   expect(sockets).toHaveLength(1);
+  dispose();
+});
+
+it('reports connecting, live, reconnecting, unauthorized, and offline statuses', () => {
+  const statuses: string[] = [];
+  const dispose = subscribeLiveEvents(vi.fn(), {
+    onStatus: (status) => statuses.push(status),
+  });
+  expect(statuses).toEqual(['connecting']);
+  sockets[0].onopen();
+  expect(statuses.at(-1)).toBe('live');
+  sockets[0].onclose({ code: 1006 });
+  expect(statuses.at(-1)).toBe('reconnecting');
+  vi.advanceTimersByTime(1000);
+  expect(sockets).toHaveLength(2);
+  expect(statuses.at(-1)).toBe('connecting');
+  sockets[1].onclose({ code: 4401 });
+  expect(statuses.at(-1)).toBe('unauthorized');
+  dispose();
+
+  const offlineDispose = subscribeLiveEvents(vi.fn(), {
+    onStatus: (status) => statuses.push(`offline:${status}`),
+  });
+  sockets[sockets.length - 1].onclose({ code: 1000 });
+  expect(statuses.at(-1)).toBe('offline:offline');
+  offlineDispose();
+});
+
+it('reports unavailable when the browser has no WebSocket support', () => {
+  const statuses: string[] = [];
+  vi.stubGlobal('WebSocket', undefined);
+  const dispose = subscribeLiveEvents(vi.fn(), {
+    onStatus: (status) => statuses.push(status),
+  });
+  expect(statuses).toEqual(['unavailable']);
   dispose();
 });

@@ -1,13 +1,6 @@
 import { ApiError, request, useResource } from '@/api/assets';
 
-export interface CurrentUser {
-  id: number;
-  org_id: number;
-  plant_id: number | null;
-  email: string;
-  full_name: string;
-  role: 'admin' | 'plant_admin' | 'technician' | 'approver';
-}
+export { useCurrentUser, type CurrentUser } from '@/api/auth';
 
 export interface AssetJobStage {
   key: string;
@@ -45,10 +38,6 @@ export interface AssetJob {
 
 export interface AssetJobList {
   items: AssetJob[];
-}
-
-export function useCurrentUser() {
-  return useResource<CurrentUser>('auth/me');
 }
 
 export function useAssetJobs() {

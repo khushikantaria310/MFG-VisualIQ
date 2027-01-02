@@ -84,6 +84,13 @@ it('synchronizes keyboard and mesh selection, hierarchy, metadata, context and t
   expect(await screen.findByRole('button', { name: 'Impeller' })).toHaveAttribute('aria-pressed', 'true');
   await user.click(screen.getByText('Copilot context'));
   expect(screen.getByText('Transfer pump · Impeller')).toBeVisible();
+  expect(
+    screen.getByRole('link', { name: 'Create maintenance draft' }),
+  ).toHaveAttribute('href', '/maintenance?asset=3&component=impeller');
+  expect(screen.getByRole('link', { name: 'Open in Copilot' })).toHaveAttribute(
+    'href',
+    '/copilot?asset=3&component=impeller',
+  );
   await user.click(screen.getByText('Hide'));
   expect(screen.getByLabelText('Hidden')).toBeInTheDocument();
   await user.click(screen.getByText('Show all'));

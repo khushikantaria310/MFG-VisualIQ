@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   CheckCircle2,
   Clock3,
@@ -9,6 +9,7 @@ import {
   RefreshCw,
   ShieldAlert,
 } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
 
 import {
   WORK_ORDER_STATUS_LABELS,
@@ -20,6 +21,7 @@ import {
   maintenanceErrorMessage,
   needsApproval,
   submitWorkOrder,
+  useMaintenanceParts,
   useWorkOrder,
   useWorkOrderHistory,
   useWorkOrders,
@@ -28,6 +30,8 @@ import {
   type WorkOrderStatus,
 } from '@/api/maintenance';
 import { useCurrentUser } from '@/api/knowledge';
+import { useLiveEventsOptional } from '@/app/liveEventsContext';
+import { MachineViewer } from '@/components/MachineViewer';
 import { RequestState } from '@/components/assets/RequestState';
 import { ApprovalPanel } from '@/components/maintenance/ApprovalPanel';
 import { DraftForm } from '@/components/maintenance/DraftForm';
@@ -149,10 +153,108 @@ function DetailBlock({
   );
 }
 
+function positiveIntParam(value: string | null) {
+  return value && /^[1-9]\d*$/.test(value) ? Number(value) : null;
+}
+
+function WorkOrderAssetViewer({ order }: { order: WorkOrder }) {
+  const parts = useMaintenanceParts(order.asset_id);
+  const [selected, setSelected] = useState<string | null>(order.component_id);
+
+  const partLabels = Object.fromEntries(
+    (parts.data?.items ?? []).map((part) => [part.component_id, part.label]),
+  );
+  const selectedLabel = selected
+    ? (partLabels[selected] ?? selected)
+    : 'Entire asset';
+  const copilotHref = `/copilot?asset=${order.asset_id}${
+    selected ? `&component=${encodeURIComponent(selected)}` : ''
+  }`;
+
+  return (
+    <section
+      aria-label="Work-order asset viewer"
+      className="space-y-3 border-t border-line pt-4"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-semibold text-ink">Asset context</h3>
+          <p className="mt-0.5 text-xs text-ink-muted">
+            Embedded illustrative demo geometry for {order.asset_name} (
+            {order.asset_tag}). Select a part to keep the maintenance and
+            Copilot context aligned.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-3 text-xs font-medium">
+          <Link
+            to={`/assets/${order.asset_id}`}
+            className="text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            Open asset workspace
+          </Link>
+          <Link
+            to={copilotHref}
+            className="text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            Ask Copilot about this asset
+          </Link>
+        </div>
+      </div>
+
+      {parts.error ? (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-warning">
+          <span>Component labels unavailable for this asset.</span>
+          <button
+            type="button"
+            onClick={parts.retry}
+            className="font-medium text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            Retry components
+          </button>
+        </div>
+      ) : null}
+
+      <MachineViewer
+        modelKey={order.model_key}
+        partLabels={partLabels}
+        selected={selected}
+        onSelect={setSelected}
+        height="clamp(220px, 34vh, 340px)"
+      />
+
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
+        <span>
+          Selected component:{' '}
+          <span className="font-medium text-ink">{selectedLabel}</span>
+        </span>
+        {parts.data ? (
+          <span>
+            {parts.data.items.length} scoped component
+            {parts.data.items.length === 1 ? '' : 's'} available
+          </span>
+        ) : !parts.error ? (
+          <span role="status">Loading component labels…</span>
+        ) : null}
+      </div>
+      <p className="text-xs text-ink-subtle">
+        Viewer selection is local UI context only; it does not edit the work
+        order or control equipment.
+      </p>
+    </section>
+  );
+}
+
 export default function MaintenancePage() {
   const currentUser = useCurrentUser();
-  const [statusFilter, setStatusFilter] = useState<WorkOrderStatus | ''>('');
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [params, setParams] = useSearchParams();
+  const requestedStatus = params.get('status');
+  const statusFilter = STATUS_VALUES.includes(
+    requestedStatus as WorkOrderStatus,
+  )
+    ? (requestedStatus as WorkOrderStatus)
+    : '';
+  const initialAssetId = positiveIntParam(params.get('asset'));
+  const initialComponentId = params.get('component')?.trim() || null;
   const [editOpen, setEditOpen] = useState(false);
   const [notice, setNotice] = useState<{
     kind: 'status' | 'alert';
@@ -163,11 +265,37 @@ export default function MaintenancePage() {
 
   const orders = useWorkOrders(statusFilter);
   const items = orders.data?.items ?? [];
+  const selectedId = positiveIntParam(params.get('order'));
   const activeId = selectedId ?? items[0]?.id ?? null;
 
   const detail = useWorkOrder(activeId);
   const history = useWorkOrderHistory(activeId);
   const user = currentUser.data;
+  const live = useLiveEventsOptional();
+  const liveRevision = live?.revision ?? 0;
+  const lastLiveRevision = useRef(0);
+  const ordersRetry = orders.retry;
+  const detailRetry = detail.retry;
+  const historyRetry = history.retry;
+
+  useEffect(() => {
+    if (liveRevision === 0 || lastLiveRevision.current === liveRevision) return;
+    lastLiveRevision.current = liveRevision;
+    ordersRetry();
+    if (activeId !== null) {
+      detailRetry();
+      historyRetry();
+    }
+  }, [activeId, detailRetry, historyRetry, liveRevision, ordersRetry]);
+
+  function syncParams(updates: Record<string, string | null>) {
+    const next = new URLSearchParams(params);
+    for (const [key, value] of Object.entries(updates)) {
+      if (value === null) next.delete(key);
+      else next.set(key, value);
+    }
+    setParams(next, { replace: true });
+  }
 
   function retryInitial() {
     currentUser.retry();
@@ -177,7 +305,6 @@ export default function MaintenancePage() {
   function refreshAll() {
     setEditOpen(false);
     setSubmitError(null);
-    if (activeId !== null) setSelectedId(activeId);
     orders.retry();
     if (activeId !== null) {
       detail.retry();
@@ -186,22 +313,21 @@ export default function MaintenancePage() {
   }
 
   function selectOrder(id: number) {
-    setSelectedId(id);
+    syncParams({ order: String(id) });
     setEditOpen(false);
     setSubmitError(null);
     setNotice(null);
   }
 
   function handleFilterChange(next: WorkOrderStatus | '') {
-    setStatusFilter(next);
-    setSelectedId(null);
+    syncParams({ order: null, status: next || null });
     setEditOpen(false);
     setSubmitError(null);
     setNotice(null);
   }
 
   function handleCreated(created: WorkOrder) {
-    setSelectedId(created.id);
+    syncParams({ order: String(created.id) });
     setEditOpen(false);
     setNotice({
       kind: 'status',
@@ -211,7 +337,7 @@ export default function MaintenancePage() {
   }
 
   function handleUpdated(updated: WorkOrder, message: string) {
-    setSelectedId(updated.id);
+    syncParams({ order: String(updated.id) });
     setEditOpen(false);
     setSubmitError(null);
     setNotice({ kind: 'status', message });
@@ -314,7 +440,13 @@ export default function MaintenancePage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <DraftForm mode="create" onSaved={handleCreated} />
+            <DraftForm
+              key={`${initialAssetId ?? 'none'}-${initialComponentId ?? ''}`}
+              mode="create"
+              initialAssetId={initialAssetId}
+              initialComponentId={initialComponentId}
+              onSaved={handleCreated}
+            />
           </CardContent>
         </Card>
       ) : (
@@ -585,6 +717,8 @@ export default function MaintenancePage() {
                     />
                   ) : null}
                 </div>
+
+                <WorkOrderAssetViewer key={selectedOrder.id} order={selectedOrder} />
 
                 <div className="grid gap-4 border-t border-line pt-4 md:grid-cols-2">
                   {selectedOrder.description ? (

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 export interface Asset {
   id: number;
@@ -93,7 +93,8 @@ export function useResource<T>(path: string | null) {
     return () => controller.abort();
   }, [path, attempt]);
   const current = result?.path === path && result?.attempt === attempt ? result : undefined;
-  return { data: current?.data, error: current?.error, retry: () => setAttempt(a => a + 1) };
+  const retry = useCallback(() => setAttempt(a => a + 1), []);
+  return { data: current?.data, error: current?.error, retry };
 }
 
 // Only the scoped list endpoint is available to every role.
