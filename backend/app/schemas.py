@@ -149,12 +149,17 @@ class PlantOut(BaseModel):
 
 
 class PlantCreateUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, allow_inf_nan=False)
     name: str = Field(min_length=2, max_length=160)
     code: str = Field(min_length=1, max_length=64)
     location: str | None = Field(default=None, max_length=255)
 
 
 class TypePartIn(BaseModel):
+    function: str | None = Field(None, max_length=2000)
+    material: str | None = Field(None, max_length=500)
+    notes: str | None = Field(None, max_length=4000)
+    model_config = ConfigDict(str_strip_whitespace=True, allow_inf_nan=False)
     component_id: str = Field(min_length=1, max_length=120)
     label: str = Field(min_length=1, max_length=160)
     parent_component_id: str | None = Field(default=None, max_length=120)
@@ -198,11 +203,17 @@ class AssetError(BaseModel):
 
 
 class TypePartUpdate(BaseModel):
+    parent_component_id: str | None = Field(None, max_length=120)
+    function: str | None = Field(None, max_length=2000)
+    material: str | None = Field(None, max_length=500)
+    notes: str | None = Field(None, max_length=4000)
+    model_config = ConfigDict(str_strip_whitespace=True, allow_inf_nan=False)
     label: str | None = Field(default=None, min_length=1, max_length=160)
     explode_vector: list[float] | None = Field(default=None, min_length=3, max_length=3)
 
 
 class TypeMetricIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, allow_inf_nan=False)
     key: str = Field(min_length=1, max_length=80)
     label: str = Field(min_length=1, max_length=120)
     unit: str = Field(min_length=1, max_length=32)
@@ -249,6 +260,7 @@ class DocumentOut(BaseModel):
 
 
 class AssetTypeCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, allow_inf_nan=False)
     name: str = Field(min_length=2, max_length=160)
     code: str = Field(min_length=1, max_length=64)
     category: str = Field(min_length=2, max_length=120)
@@ -259,6 +271,7 @@ class AssetTypeCreate(BaseModel):
 
 
 class AssetTypeUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, allow_inf_nan=False)
     name: str | None = Field(default=None, min_length=2, max_length=160)
     code: str | None = Field(default=None, min_length=1, max_length=64)
     category: str | None = Field(default=None, min_length=2, max_length=120)
@@ -289,6 +302,7 @@ class AssetTypeDetailOut(AssetTypeOut):
 
 
 class AssetCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, allow_inf_nan=False)
     asset_type_id: int
     plant_id: int
     name: str = Field(min_length=2, max_length=160)
@@ -299,6 +313,7 @@ class AssetCreate(BaseModel):
 
 
 class AssetUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, allow_inf_nan=False)
     plant_id: int | None = None
     name: str | None = Field(default=None, min_length=2, max_length=160)
     tag: str | None = Field(default=None, min_length=1, max_length=64)
@@ -339,7 +354,7 @@ class RuleConditionIn(BaseModel):
     operator: ConditionOperator
     value: float
     value_to: float | None = None
-    duration_seconds: int = Field(default=0, ge=0)
+    duration_seconds: int = Field(default=0, ge=0, le=2147483647)
 
 
 class RuleConditionOut(BaseModel):
@@ -354,6 +369,7 @@ class RuleConditionOut(BaseModel):
 
 
 class RuleCreateUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, allow_inf_nan=False)
     asset_id: int
     type_part_id: int | None = None
     name: str = Field(min_length=2, max_length=200)

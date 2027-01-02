@@ -167,9 +167,11 @@ def needs_approval(wo):
     return (wo.source == "manual" or wo.tier == "WARNING_24H_AUTO") and wo.approved_at is None
 
 
-def decide(db, user, wo_id, action, *, reason=None, notes=None, comments=None):
+def decide(db, user, wo_id, action, *, reason=None, notes=None, comments=None, expected_status=None):
     wo = _get_wo_scoped(db, user, wo_id, lock=True)
     previous = wo.status
+    if expected_status is not None and previous != expected_status:
+        raise ApiException(409, "stale_order", "This order changed since you opened it. Review its current state.")
     if previous in {"CLOSED", "DISMISSED"}:
         invalid(wo)
     now = utcnow()

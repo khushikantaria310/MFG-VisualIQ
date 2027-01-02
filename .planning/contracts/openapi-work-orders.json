@@ -1001,6 +1001,27 @@
           },
           {
             "in": "query",
+            "name": "queue",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "assigned",
+                    "available",
+                    "history"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Queue"
+            }
+          },
+          {
+            "in": "query",
             "name": "page",
             "required": false,
             "schema": {
@@ -1442,6 +1463,33 @@
               "title": "Id",
               "type": "integer"
             }
+          },
+          {
+            "in": "header",
+            "name": "expected-status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "DRAFT",
+                    "PENDING_APPROVAL",
+                    "OPEN",
+                    "AUTO_APPROVED",
+                    "IN_PROGRESS",
+                    "ON_HOLD",
+                    "SUBMITTED_QA",
+                    "CLOSED",
+                    "DISMISSED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Expected-Status"
+            }
           }
         ],
         "requestBody": {
@@ -1511,6 +1559,16 @@
               }
             },
             "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetError"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "422": {
             "content": {
@@ -1773,6 +1831,33 @@
               "title": "Id",
               "type": "integer"
             }
+          },
+          {
+            "in": "header",
+            "name": "expected-status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "DRAFT",
+                    "PENDING_APPROVAL",
+                    "OPEN",
+                    "AUTO_APPROVED",
+                    "IN_PROGRESS",
+                    "ON_HOLD",
+                    "SUBMITTED_QA",
+                    "CLOSED",
+                    "DISMISSED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Expected-Status"
+            }
           }
         ],
         "requestBody": {
@@ -1835,6 +1920,16 @@
               }
             },
             "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetError"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "422": {
             "content": {

@@ -2,12 +2,13 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.components import validate_model_hierarchy
 from app.scope import visible_documents
 from app.audit import write_audit
 from app.database import get_db
 from app.errors import ApiException
 from app.manifests_loader import get_manifest_by_key, load_all_manifests
-from app.models import Asset, AssetType, Document, TypeMetric, TypePart, User
+from app.models import Asset, AssetType, Document, Rule, RuleCondition, TypeMetric, TypePart, User
 from app.schemas import (
     AssetTypeCreate,
     AssetTypeDetailOut,
@@ -215,6 +216,9 @@ def create_asset_type(
             )
         seen_parts.add(p.component_id)
 
+    if body.parts:
+        validate_model_hierarchy(manifest, {p.component_id: p.parent_component_id for p in body.parts})
+
     seen_metrics: set[str] = set()
     for m in body.metrics:
         if m.min_value >= m.max_value:
@@ -260,6 +264,9 @@ def create_asset_type(
                 asset_type_id=at.id,
                 component_id=p.component_id,
                 label=p.label.strip(),
+                function=getattr(p, "function", None),
+                material=getattr(p, "material", None),
+                notes=getattr(p, "notes", None),
                 parent_component_id=p.parent_component_id,
                 explode_vector=ev,
             )
@@ -324,6 +331,9 @@ def update_asset_type(
 
     if body.code is not None:
         code = body.code.strip().upper()
+        manifest = get_manifest_by_key(at.model_key)
+        if manifest and at.code == manifest["code"] and code != at.code:
+            raise ApiException(409, "in_use", "The demo catalog code identifies the model during seed updates.")
         dup = db.scalar(
             select(AssetType).where(
                 AssetType.org_id == current_user.org_id,
@@ -454,6 +464,19 @@ def update_part_label(
     if part is None:
         raise ApiException(status_code=404, code="not_found", message="Part not found.")
 
+    if "parent_component_id" in body.model_fields_set:
+        manifest = get_manifest_by_key(at.model_key)
+        if not manifest:
+            raise ApiException(422, "invalid_model", "Model mapping unavailable.")
+        rows = db.scalars(select(TypePart).where(TypePart.asset_type_id == at.id)
+                          .order_by(TypePart.id).with_for_update().execution_options(populate_existing=True))
+        parents = {row.component_id: row.parent_component_id for row in rows}
+        parents[part.component_id] = body.parent_component_id
+        validate_model_hierarchy(manifest, parents)
+        part.parent_component_id = body.parent_component_id
+    for key in ("function", "material", "notes"):
+        if key in body.model_fields_set:
+            setattr(part, key, getattr(body, key) or None)
     if body.label is not None:
         part.label = body.label.strip()
     if body.explode_vector is not None:
@@ -529,6 +552,19 @@ def replace_type_metrics(
             select(TypeMetric).where(TypeMetric.asset_type_id == at.id)
         ).all()
     }
+
+    proposed = {m.key.lower(): m for m in body}
+    conditions = db.scalars(
+        select(RuleCondition).join(Rule).join(Asset)
+        .where(Asset.asset_type_id == at.id, Rule.org_id == at.org_id)
+    )
+    for condition in conditions:
+        key = condition.metric_key
+        metric = proposed.get(key)
+        if (not metric or (key in existing and existing[key].unit != metric.unit)
+                or not metric.min_value <= condition.value <= metric.max_value
+                or (condition.value_to is not None and not metric.min_value <= condition.value_to <= metric.max_value)):
+            raise ApiException(409, "metric_in_use", f"Metric '{key}' is used by a rule. Keep its key, unit and thresholds valid.")
 
     # Update existing, add new, remove dropped
     for k, old in list(existing.items()):

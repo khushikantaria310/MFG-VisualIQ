@@ -1,6 +1,6 @@
 from datetime import timezone
 from pathlib import Path
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, Header, Depends, File, Form, Query, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -39,7 +39,7 @@ from app.security import (
 )
 from app.work_orders.service import _get_wo_scoped, _wo_to_dict, claim, decide, save, needs_approval
 from app.work_orders.evidence import attach, evidence_path
-from app.work_orders.schemas import Repair, OrderOut
+from app.work_orders.schemas import Repair, OrderOut, Status
 
 
 router = APIRouter(tags=["workspaces"])
@@ -245,39 +245,43 @@ def approver_work_orders(
 @router.post("/approver/work-orders/{wo_id}/approve")
 def approver_approve_work_order(
     wo_id: int,
+    expected_status: Status | None = Header(None),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_approver),
 ):
-    return decide(db, current_user, wo_id, "approve")
+    return decide(db, current_user, wo_id, "approve", expected_status=expected_status)
 
 
 @router.post("/approver/work-orders/{wo_id}/dismiss")
 def approver_dismiss_work_order(
     wo_id: int,
+    expected_status: Status | None = Header(None),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_approver),
 ):
-    return decide(db, current_user, wo_id, "dismiss")
+    return decide(db, current_user, wo_id, "dismiss", expected_status=expected_status)
 
 
 @router.post("/approver/work-orders/{wo_id}/qa-close")
 def approver_qa_close_work_order(
     wo_id: int,
+    expected_status: Status | None = Header(None),
     body: QaCloseRequest | None = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_approver),
 ):
-    return decide(db, current_user, wo_id, "qa_close", notes=body.notes if body else None)
+    return decide(db, current_user, wo_id, "qa_close", expected_status=expected_status, notes=body.notes if body else None)
 
 
 @router.post("/approver/work-orders/{wo_id}/hold")
 def approver_hold_work_order(
     wo_id: int,
     body: HoldWorkOrderRequest,
+    expected_status: Status | None = Header(None),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_approver),
 ):
-    return decide(db, current_user, wo_id, "hold", reason=body.hold_reason)
+    return decide(db, current_user, wo_id, "hold", expected_status=expected_status, reason=body.hold_reason)
 
 
 @router.get("/approver/history")

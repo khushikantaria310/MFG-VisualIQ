@@ -322,6 +322,12 @@ def list_alerts(
         stmt.order_by(Alert.created_at.desc(), Alert.id.desc()).offset((page - 1) * page_size).limit(page_size)
     ).all()
 
+    orders = dict(db.execute(
+        select(WorkOrder.alert_id, func.min(WorkOrder.id))
+        .where(WorkOrder.org_id == current_user.org_id, linked_record(WorkOrder),
+               WorkOrder.alert_id.in_([a.id for a in rows]))
+        .group_by(WorkOrder.alert_id)
+    ).all())
     asset_ids = {a.asset_id for a in rows}
     assets_by_id = (
         {a.id: a for a in db.scalars(select(Asset).where(Asset.id.in_(asset_ids))).all()} if asset_ids else {}
@@ -349,6 +355,7 @@ def list_alerts(
                 "title": a.title,
                 "summary": a.summary,
                 "metrics_snapshot": a.metrics_snapshot,
+                "work_order_id": orders.get(a.id),
                 "created_at": a.created_at,
             }
             for a in rows

@@ -1,8 +1,11 @@
-from fastapi import APIRouter, Depends, Query, UploadFile, File
+from typing import Literal
+
+from fastapi import APIRouter, Header, Depends, Query, UploadFile, File
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.errors import ApiException
 from app.routers.assets import auth_schemes, item_errors
 from app.models import User, WorkOrder, AuditLog
 from app.scope import linked_record
@@ -24,6 +27,7 @@ author = require_roles("plant_admin", "technician")
 def orders(
     plant_id: int | None = Depends(resolve_scoped_plant_id),
     status: Status | None = None,
+    queue: Literal["assigned", "available", "history"] | None = None,
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
@@ -32,6 +36,21 @@ def orders(
     stmt = select(WorkOrder).where(WorkOrder.org_id == user.org_id, linked_record(WorkOrder))
     if plant_id is not None:
         stmt = stmt.where(WorkOrder.plant_id == plant_id)
+    # Apply queue membership before pagination. Match /technician/workspace including approval guards.
+    if queue in {"assigned", "available"}:
+        if user.role != "technician":
+            raise ApiException(403, "forbidden", "Technician queue only.")
+        stmt = stmt.where(WorkOrder.status.in_(["OPEN", "AUTO_APPROVED", "IN_PROGRESS", "ON_HOLD", "SUBMITTED_QA"]))
+        if queue == "assigned":
+            stmt = stmt.where(WorkOrder.assigned_tech_id == user.id)
+        else:
+            stmt = stmt.where(
+                WorkOrder.assigned_tech_id.is_(None), WorkOrder.status != "SUBMITTED_QA",
+                WorkOrder.approved_at.is_not(None) |
+                ((WorkOrder.source != "manual") & (WorkOrder.tier != "WARNING_24H_AUTO"))
+            )
+    elif queue == "history":
+        stmt = stmt.where(WorkOrder.status.in_(["CLOSED", "DISMISSED"]))
     if status:
         stmt = stmt.where(WorkOrder.status == status)
     total = db.scalar(select(func.count()).select_from(stmt.subquery()))
@@ -120,16 +139,16 @@ def submit(id: int, db: Session = Depends(get_db), user: User = Depends(author))
     return save(db, wo, user, "submit", "DRAFT")
 
 
-@router.post("/{id}/approve", response_model=OrderOut)
+@router.post("/{id}/approve", response_model=OrderOut, responses={409: item_errors[422]})
 def approve(
-    id: int, body: Comment | None = None, db: Session = Depends(get_db), user: User = Depends(require_approver)
+    id: int, expected_status: Status | None = Header(None), body: Comment | None = None, db: Session = Depends(get_db), user: User = Depends(require_approver)
 ):
-    return decide(db, user, id, "approve", comments=body.comments if body else None)
+    return decide(db, user, id, "approve", comments=body.comments if body else None, expected_status=expected_status)
 
 
-@router.post("/{id}/reject", response_model=OrderOut)
-def reject(id: int, body: Reject, db: Session = Depends(get_db), user: User = Depends(require_approver)):
-    return decide(db, user, id, "reject", reason=body.reason, comments=body.comments)
+@router.post("/{id}/reject", response_model=OrderOut, responses={409: item_errors[422]})
+def reject(id: int, body: Reject, expected_status: Status | None = Header(None), db: Session = Depends(get_db), user: User = Depends(require_approver)):
+    return decide(db, user, id, "reject", reason=body.reason, comments=body.comments, expected_status=expected_status)
 
 
 @router.post("/{id}/evidence", response_model=OrderOut)
