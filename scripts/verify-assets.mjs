@@ -15,6 +15,7 @@ const secret = randomBytes(32).toString('hex');
 const backend = spawn('backend/.venv/Scripts/python.exe', ['backend/scripts/asset_preview.py'], {
   windowsHide: true, stdio: ['pipe', 'pipe', 'inherit']
 });
+const stopped = new Promise(resolve => backend.once('close', resolve));
 backend.stdin.write(secret + '\n');
 let vite, browser;
 try {
@@ -193,7 +194,12 @@ try {
   }
   assert.deepEqual(errors, []);
 } finally {
-  backend.stdin.end();
-  await browser?.close();
-  await vite?.close();
+  try {
+    await browser?.close();
+    await vite?.close();
+  } finally {
+    backend.stdin.end();
+    assert.equal(await stopped, 0, 'Preview process or temporary database cleanup failed');
+    console.log('PASS preview shutdown and cleanup');
+  }
 }
