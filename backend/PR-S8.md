@@ -1,6 +1,6 @@
 # S8 foundation verification and combined S6/S7/S8 handoff
 
-Shaman - feat/shaman - 2027-01-02 - **In progress**. Integrated through K8 and P7, including the Windows SQLite cleanup in `741578c`. P8 release E2E remains with Pragathi.
+Shaman - feat/shaman - 2027-01-02 - **S8 technical verification passed.** Tracker status remains in progress until a verified merge into `main`. Integrated through K8 and P7, including the Windows SQLite cleanup in `741578c`. P8 release E2E remains with Pragathi.
 
 ## Sponsor KT extension after the integrated baseline
 
@@ -14,9 +14,11 @@ See [KT completion and handoff](../PR-KT-COMPLETION.md) for the G01–G15 eviden
 | K8 | PASS 8/8 with five answers and three abstentions. Four quality metrics of 1.0 and no created work orders. |
 | Frontend | PASS 123/123 in 17 Vitest files, TypeScript, ESLint, production build and task tracker verification. The viewer chunk remains over Vite's warning threshold. |
 | Chrome | PASS authenticated journeys A–G and the existing asset suite. All six requested widths passed. Both browser scripts confirmed preview shutdown and cleanup after the Windows fixture correction. Screenshots stay outside Git. |
-| PostgreSQL 17 after KT | BLOCKED by missing private authentication. The no-password probe on 127.0.0.1 port 5433 reached the server. No current PostgreSQL test count, benchmark or development revision is claimed. |
+| PostgreSQL 17 after KT | PASS. Shaman confirmed 164/164 tests on the host in 133.67 seconds with 1 warning. Fresh migrations through `0006_knowledge_contract_fields`, ORM compatibility, repeated seeding and all 19 components passed. |
+| PostgreSQL health and HTTP | PASS with `postgres_numpy`. API schema, scoped dashboard and HTTP lifecycle passed. Dashboard median 17.22 ms, P95 18.07 ms, maximum 19.14 ms. |
+| Development and cleanup | PASS. The development database was already at `0006_knowledge_contract_fields`. No changes were required. Temporary schema and credential cleanup passed. |
 
-From a fresh PowerShell session at repository root, run `powershell.exe -NoProfile -File .\backend\scripts\verify_s8.ps1` and supply the password only at the secure prompt. The default wrapper uses disposable schemas in `plantguard_test` and checks the development revision read-only. No development upgrade is part of this extension.
+To reproduce the PostgreSQL checks in a fresh PowerShell session at the repository root, run `powershell.exe -NoProfile -File .\backend\scripts\verify_s8.ps1` and supply the password only at the secure prompt. The default wrapper uses disposable schemas in `plantguard_test` and checks the development revision read-only. No development upgrade is part of this extension.
 
 ## Historical integrated verification before KT
 
@@ -66,7 +68,7 @@ Task tracker OK.
 - **Chrome mobile recheck.** The empty message in `LiveStreamBar` had 26 px available at 390 px. The word “received” needed 44 px and reached x=392.73. Mobile flex sizing now lets the message move to a new row. Desktop retains `sm:flex-1`. No overflow masking. All four roles selected Impeller successfully. Picking, orbit, explode, isolation, tabs, three models and live telemetry ran. Overview, Asset Studio, Knowledge Hub, Manufacturing Copilot, Maintenance Center, Integrations and Settings/About rendered. A real Copilot request displayed its trace timeline.
 - `node scripts/verify-assets.mjs` checks NIS detail after tab switching. Viewport/document scroll widths in CSS pixels were 320/320, 375/375, 390/390, 768/768 and 1440/1440. The test checks horizontal bounds of visible links, buttons, inputs, summaries and canvas, and exercises explode, Impeller selection, isolate, exit and reset at each size.
 - After the fix, `npm.cmd test -- src/app/AppShell.test.tsx src/app/P7Integration.test.tsx src/pages/Assets.test.tsx src/components/MachineViewer.test.tsx` passed 23/23 tests across four files. Typecheck, lint and build above passed again. The large chunk warning remains.
-- **PostgreSQL 17 baseline confirmed later by the host.** See the 159-test results above. The new 164-test suite still requires a separate authenticated PostgreSQL run.
+- **PostgreSQL 17 baseline confirmed later by the host.** See the 159-test results above. The separate post-KT results appear in the current verification table.
 
 ## Historical KT gaps before the extension
 
@@ -178,7 +180,7 @@ Normal PG mode pins the project cluster D:\ganesh_project\postgres_visualiq and 
 
 ### Optional development upgrade only
 
-**Development revision check BLOCKED.** The read-only connection to `mfg_visualiq` on 127.0.0.1 port 5433 required a private password. The isolated host results do not establish the current development revision. No upgrade was attempted during this documentation update.
+**Development revision check passed.** The post-KT host run confirmed that `mfg_visualiq` on 127.0.0.1 port 5433 was already at `0006_knowledge_contract_fields`. No upgrade is required. The procedure below applies only to older installations.
 
 Only if the host reports 0005 or S6 and the operator wants the upgrade, stop application writers and run the following separately from the repository root.
 

@@ -6,7 +6,7 @@ The sponsor workflow starts with registering equipment, continues through monito
 
 ## Acceptance
 
-FULLY IMPLEMENTED AND VERIFIED refers to this POC on disposable SQLite, including the frontend checks below. PostgreSQL after these changes is pending private host authentication. The previous 159-test PostgreSQL run predates this work.
+**S8 technical verification passed.** The POC acceptance evidence combines the SQLite and PostgreSQL 17 backend suites with frontend and Chrome checks against disposable SQLite. The 159-test PostgreSQL baseline predates KT. The tracker keeps S8 in progress until a verified merge into `main`.
 
 | ID | Result | Evidence |
 |---|---|---|
@@ -108,18 +108,22 @@ node scripts/verify-assets.mjs (Join-Path $evidence 'assets')
 | K8 golden evaluation | PASS 8/8. Five answers, three abstentions, citation correctness, expected source hit rate, abstention and trace pass rate all 1.0. Zero work orders created. |
 | Frontend | PASS 123/123 across 17 files, including 17 new tests. TypeScript, ESLint, production build and task tracker verification passed. Vite warned about the 1,026.84 kB minified MachineViewer chunk. |
 | Chrome | PASS A–G and existing Explorer, all four roles, three model families, tabs, picking, orbit, explode, isolation, stream and module smoke checks. |
-| PostgreSQL after KT | BLOCKED. The project server required private host authentication. No development migration or write was attempted. |
+| PostgreSQL 17 after KT | PASS. Shaman confirmed 164/164 tests on the host in 133.67 seconds with 1 warning. Fresh migrations through `0006_knowledge_contract_fields`, ORM compatibility, repeated seeding and all 19 components passed. |
+| PostgreSQL health and HTTP | PASS with `postgres_numpy`. API schema, scoped dashboard and HTTP lifecycle passed. Dashboard median 17.22 ms, P95 18.07 ms, maximum 19.14 ms. |
+| Development and cleanup | PASS. The development database was already at `0006_knowledge_contract_fields`. No changes were required. Temporary schema and credential cleanup passed. |
 
 The TypeScript suite uses fixtures. Chrome uses real authenticated requests against disposable data. An initial session reset interrupted restoration. Keying resets to session attempts fixed the mobile drawer and P7 restoration tests. A Windows rerun also exposed a temporary SQLite handle at shutdown. The preview now owns cleanup outside the worker process, and both scripts check its exit code. Vite occasionally logged WebSocket connection resets while the test navigated between pages. The real event and logout checks passed. Both final runs printed `PASS preview shutdown and cleanup` and exited 0.
 
 ## P8 handoff
 
-1. From a new PowerShell session at the repository root run the existing host wrapper below and enter the private PostgreSQL password at its secure prompt. Confirm active suite results, migrations, seed, dashboard, HTTP, cleanup and the read-only development revision. Record the actual results separately from the earlier baseline.
-2. Give Pragathi the resulting branch SHA, both verification reports and the local screenshot directory. Repeat the browser checks against the release candidate using P8's release workflow. Keep development upgrades separate from verification.
+1. Give Pragathi the branch SHA, both verification reports and the local screenshot directory. Pragathi owns P8 release verification and acceptance.
+2. Repeat the browser checks against the release candidate under the P8 workflow. Keep development upgrades separate from verification.
 3. The POC uses the three existing illustrative models. Arbitrary CAD generation and component creation without a mapped mesh are unsupported. The procedural mixer and fixed internal groups keep their mounting points. GLB grouping supports roots and direct children. The existing Studio intake stays separate. Seeded telemetry, demo uploads, software rendering, single-process events and local timings do not establish real plant or production performance.
+
+For future PostgreSQL verification, run the wrapper from the repository root in a fresh PowerShell session. Enter the password at the secure prompt.
 
 ~~~powershell
 powershell.exe -NoProfile -File .\backend\scripts\verify_s8.ps1
 ~~~
 
-The wrapper targets disposable test schemas in `plantguard_test` on 127.0.0.1 port 5433. It reads the development revision separately. Do not add an upgrade switch. The post-KT PostgreSQL gate and P8 release acceptance remain open. No push, pull request or merge was performed.
+The wrapper targets disposable test schemas in `plantguard_test` on 127.0.0.1 port 5433. It reads the development revision separately. Do not add an upgrade switch. P8 release acceptance remains open. No push, pull request or merge was performed.
