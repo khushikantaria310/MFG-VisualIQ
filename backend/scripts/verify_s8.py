@@ -90,8 +90,13 @@ def validate_schema(db):
     inspector = inspect(db.connection())
     for table in Base.metadata.tables.values():
         check({c["name"] for c in inspector.get_columns(table.name)} == set(table.c.keys()), table.name + " mismatch")
-    check(any(k["constrained_columns"] == ["created_by"] and k["referred_table"] == "users"
-              for k in inspector.get_foreign_keys("work_orders")), "Missing creator relationship")
+    for table, column in (("work_orders", "created_by"), ("documents", "approved_by")):
+        check(any(k["constrained_columns"] == [column] and k["referred_table"] == "users"
+                  and k["referred_columns"] == ["id"]
+                  for k in inspector.get_foreign_keys(table)), f"Invalid {table}.{column} relationship")
+    check(any(i["unique"] and i["column_names"] == ["document_id", "chunk_index"]
+              and i["name"] == "uq_doc_chunks_document_id_chunk_index"
+              for i in inspector.get_indexes("doc_chunks")), "Missing unique chunk index")
 
 
 def development(dest):
@@ -106,13 +111,13 @@ def development(dest):
             cluster = identity(db, DATABASE)
             current = revision(db)
             print("PASS read-only development identity and revision", current, flush=True)
-            if not dest:
-                return
             if current == HEAD:
                 validate_schema(db)
                 refresh_vector_mode(engine)
                 check(health_check(db)["status"] == "ok", "Development health")
                 print("PASS already upgraded. No changes.")
+                return
+            if not dest:
                 return
             names = tables_for(db)
             inspector = inspect(db.connection())
@@ -122,9 +127,11 @@ def development(dest):
             before = records(db, columns)
             print("Existing row counts", {n: v[0] for n, v in before.items()})
             digest = backup(db, dest, names)
-        print(f"{REVISION} -> {HEAD} only. Add work_orders.source VARCHAR(16) NOT NULL DEFAULT 'telemetry', "
-              "nullable safety_notes, comments, rejection_reason, qa_notes TEXT, missing_info JSON, "
-              "created_by INTEGER REFERENCES users(id) ON DELETE SET NULL. No seed.")
+        if current == REVISION:
+            print(f"{current} -> {S6}: add work order source (default telemetry), safety_notes, "
+                  "comments, rejection_reason, qa_notes, missing_info and nullable creator FK.")
+        print(f"{S6} -> {HEAD}: add nullable document approved_by FK, approved_at and indexed_at, "
+              "and unique doc_chunks(document_id, chunk_index). No seed.")
         check(input("Type UPGRADE mfg_visualiq to proceed: ") == "UPGRADE mfg_visualiq", "Cancelled before upgrade")
         check(checksum(dest) == digest, "Archive changed")
         cfg = graph()
@@ -134,14 +141,17 @@ def development(dest):
             check(identity(db, DATABASE) == cluster, "Cluster changed")
             for name in names:
                 db.execute(text(f"LOCK TABLE {quote(db, name)} IN SHARE ROW EXCLUSIVE MODE"))
-            check(revision(db) == REVISION and names == tables_for(db) and records(db, columns) == before,
+            check(revision(db) == current and names == tables_for(db) and records(db, columns) == before,
                   "Database changed after backup. Stop writers and retry.")
             cfg.attributes["connection"] = db.connection()
             command.upgrade(cfg, HEAD)
             check(revision(db) == HEAD and records(db, columns) == before, "Preservation check failed")
-            check(not db.scalar(text("""SELECT count(*) FROM work_orders WHERE source <> 'telemetry'
-                OR created_by IS NOT NULL OR safety_notes IS NOT NULL OR missing_info IS NOT NULL
-                OR comments IS NOT NULL OR rejection_reason IS NOT NULL OR qa_notes IS NOT NULL""")), "S6 defaults")
+            if current == REVISION:
+                check(not db.scalar(text("""SELECT count(*) FROM work_orders WHERE source IS NULL OR source <> 'telemetry'
+                    OR created_by IS NOT NULL OR safety_notes IS NOT NULL OR missing_info IS NOT NULL
+                    OR comments IS NOT NULL OR rejection_reason IS NOT NULL OR qa_notes IS NOT NULL""")), "S6 defaults")
+            check(not db.scalar(text("""SELECT count(*) FROM documents WHERE approved_by IS NOT NULL
+                OR approved_at IS NOT NULL OR indexed_at IS NOT NULL""")), "Knowledge defaults")
             validate_schema(db)
             refresh_vector_mode(engine)
             check(health_check(db)["status"] == "ok", "Development health")
