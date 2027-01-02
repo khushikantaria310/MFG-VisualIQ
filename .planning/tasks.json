@@ -212,9 +212,9 @@
       "title": "Cross-module UX integration",
       "owner": "Pragathi",
       "deps": ["P1", "P2", "P3", "P4", "P5", "P6", "K4", "K6"],
-      "status": "todo",
-      "evidence": "",
-      "note": ""
+      "status": "done",
+      "evidence": "PR #19",
+      "note": "Role-aware landing/nav, authenticated demo live stream with honest labels/retry/latest-event refresh, Maintenance illustrative viewer + query deep links, Copilot query context, and no stale pending controls; 106/106 frontend tests, typecheck, lint and build pass; backend unchanged (151/152; pre-existing K8 Windows temp-cleanup failure unrelated); live browser run pending"
     },
     {
       "id": "P8",
