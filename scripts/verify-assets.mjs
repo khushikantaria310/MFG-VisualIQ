@@ -50,7 +50,7 @@ try {
     const button = name => page.getByRole('button', { name, exact: true });
     signingIn = false;
     await button('Sign in').click();
-    const asset = tag => page.getByRole('link').filter({ hasText: tag });
+    const asset = tag => page.locator('main').getByRole('link').filter({ hasText: tag });
     await asset('NIS-01').waitFor().catch(async error => { console.log((await page.locator('main').innerText()).slice(-400)); throw error; });
     const canvas = page.locator('canvas');
     async function capture(name, model = true) {
