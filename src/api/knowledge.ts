@@ -58,14 +58,7 @@ export interface KnowledgeSearchResponse {
   retrieval_mode: string;
 }
 
-export interface CurrentUser {
-  id: number;
-  org_id: number;
-  plant_id: number | null;
-  email: string;
-  full_name: string;
-  role: 'admin' | 'plant_admin' | 'technician' | 'approver';
-}
+export { useCurrentUser, type CurrentUser } from '@/api/auth';
 
 export interface PlantOption {
   id: number;
@@ -102,10 +95,6 @@ export const PROVENANCE_LABELS: Record<Provenance, string> = {
   real_public: 'Public source document',
   synthetic: 'Synthetic demo document',
 };
-
-export function useCurrentUser() {
-  return useResource<CurrentUser>('auth/me');
-}
 
 export function useKnowledgeDocuments(pageSize = 100) {
   return useResource<KnowledgeDocumentPage>(`knowledge/documents?page_size=${pageSize}`);

@@ -393,9 +393,9 @@ function setupFetch(options: FetchOptions = {}) {
   return { fetchMock };
 }
 
-function renderPage() {
+function renderPage(path = '/') {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[path]}>
       <MaintenancePage />
     </MemoryRouter>,
   );
@@ -912,4 +912,64 @@ it('surfaces 403 scope errors and 401 sign-in states', async () => {
     'Sign in to access assets.',
   );
   expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+});
+
+it('deep-links selected work-order context into the embedded viewer and Copilot handoff', async () => {
+  setupFetch({
+    orders: [maintenanceOrder({ id: 7 })],
+  });
+  renderPage('/maintenance?order=7');
+
+  const viewer = await screen.findByRole('region', {
+    name: 'Work-order asset viewer',
+  });
+  expect(
+    within(viewer).getByText(/Embedded illustrative demo geometry/),
+  ).toBeInTheDocument();
+  expect(
+    within(viewer).getByText('Illustrative demo geometry - not engineering CAD'),
+  ).toBeInTheDocument();
+  expect(
+    within(viewer).getByRole('link', { name: 'Open asset workspace' }),
+  ).toHaveAttribute('href', '/assets/3');
+  expect(
+    within(viewer).getByRole('link', { name: 'Ask Copilot about this asset' }),
+  ).toHaveAttribute('href', '/copilot?asset=3&component=adapterBracket');
+  expect(
+    await within(viewer).findByText('Lantern Adapter Bracket'),
+  ).toBeInTheDocument();
+});
+
+it('prefills a draft from asset/component query parameters and deep-links approval status', async () => {
+  setupFetch({
+    orders: [maintenanceOrder({ id: 2, status: 'PENDING_APPROVAL' })],
+  });
+  const first = renderPage('/maintenance?asset=3&component=adapterBracket');
+
+  expect(await screen.findByLabelText('Asset')).toHaveValue('3');
+  const componentSelect = screen.getByLabelText(/^Component/);
+  await waitFor(() => expect(componentSelect).toHaveValue('12'));
+  expect(screen.getByLabelText('Filter by status')).toHaveValue('');
+  first.unmount();
+
+  const { fetchMock } = setupFetch({
+    me: approverUser,
+    orders: [maintenanceOrder({ id: 2, status: 'PENDING_APPROVAL' })],
+  });
+  renderPage('/maintenance?status=PENDING_APPROVAL&order=2');
+
+  expect(await screen.findByLabelText('Filter by status')).toHaveValue(
+    'PENDING_APPROVAL',
+  );
+  await waitFor(() =>
+    expect(
+      callsTo(fetchMock, 'work-orders?page_size=100&status=PENDING_APPROVAL'),
+    ).toHaveLength(1),
+  );
+  expect(
+    await screen.findByRole('heading', {
+      level: 2,
+      name: 'Check coupling alignment',
+    }),
+  ).toBeInTheDocument();
 });

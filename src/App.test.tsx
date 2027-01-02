@@ -46,35 +46,6 @@ describe('VisualIQ application shell routes', () => {
     );
   });
 
-  it.each(
-    NAVIGATION_ITEMS.filter(
-      (item) => !['assets', 'overview', 'studio', 'knowledge', 'copilot', 'maintenance', 'integrations', 'settings'].includes(item.id),
-    ).map((item) => [item.label, item.path] as const),
-  )('renders the %s shell placeholder at %s', (label, path) => {
-    renderAt(path);
-
-    expect(
-      screen.getByRole('heading', { level: 1, name: label }),
-    ).toBeInTheDocument();
-    expect(screen.getByText('Shell only')).toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', { level: 2, name: 'Module shell ready' }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/has no data or workflows wired yet/),
-    ).toBeInTheDocument();
-
-    const nav = screen.getByRole('navigation', {
-      name: 'Primary navigation',
-    });
-    const activeLinks = within(nav)
-      .getAllByRole('link')
-      .filter((link) => link.getAttribute('aria-current') === 'page');
-
-    expect(activeLinks).toHaveLength(1);
-    expect(activeLinks[0]).toHaveTextContent(label);
-  });
-
   it('shows a not-found page for unknown routes and returns to Overview', async () => {
     const user = userEvent.setup();
     renderAt('/does-not-exist');

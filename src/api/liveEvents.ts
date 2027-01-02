@@ -7,6 +7,24 @@ export type LiveEvent =
   | { type: 'work_order_created'; payload: Item & { tier: Tier; status: string } }
   | { type: 'work_order_updated'; payload: Item & { status: string } };
 
+export type LiveConnectionStatus =
+  | 'connecting'
+  | 'live'
+  | 'reconnecting'
+  | 'offline'
+  | 'unavailable'
+  | 'unauthorized';
+
+export interface LiveEventSubscriptionOptions {
+  onStatus?: (status: LiveConnectionStatus) => void;
+}
+
+const TIER_LABELS: Record<Tier, string> = {
+  EMERGENCY_4H: 'Emergency (4h)',
+  WARNING_24H_AUTO: 'Warning (24h auto)',
+  INSPECTION_ALERT: 'Inspection alert',
+};
+
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
@@ -26,14 +44,57 @@ function isLiveEvent(value: unknown): value is LiveEvent {
   return value.type === 'work_order_created' && typeof p.status === 'string';
 }
 
+export function liveEventSummary(event: LiveEvent) {
+  if (event.type === 'telemetry_point') {
+    const p = event.payload;
+    const metricText = Object.entries(p.metrics)
+      .map(([key, value]) => `${key} ${value}`)
+      .join(', ');
+    return `${p.asset_tag} telemetry${metricText ? ` (${metricText})` : ''}${p.is_injected ? ' · injected demo point' : ''}`;
+  }
+  if (event.type === 'alert_created') {
+    const p = event.payload;
+    return `Alert #${p.id} · ${p.title} · ${TIER_LABELS[p.tier]}`;
+  }
+  if (event.type === 'work_order_created') {
+    const p = event.payload;
+    return `Work order #${p.id} created · ${p.title} · ${p.status}`;
+  }
+  const p = event.payload;
+  return `Work order #${p.id} updated · ${p.title} · ${p.status}`;
+}
+
+export function liveEventRoute(event: LiveEvent) {
+  if (event.type === 'work_order_created' || event.type === 'work_order_updated') {
+    return `/maintenance?order=${event.payload.id}`;
+  }
+  return `/assets/${event.payload.asset_id}`;
+}
+
 // Same-origin HttpOnly session. The caller disposes on logout, scope change or unmount.
-export function subscribeLiveEvents(receive: (event: LiveEvent) => void): () => void {
+export function subscribeLiveEvents(
+  receive: (event: LiveEvent) => void,
+  options: LiveEventSubscriptionOptions = {},
+): () => void {
   const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const url = protocol + '//' + location.host + '/api/v1/ws/live';
   let stopped = false;
   let socket: WebSocket | undefined;
   let timer: number | undefined;
   let delay = 1000;
+
+  function notify(status: LiveConnectionStatus) {
+    if (!stopped) options.onStatus?.(status);
+  }
+
+  if (typeof WebSocket === 'undefined') {
+    notify('unavailable');
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }
+
   function retry() {
     if (stopped) return;
     timer = window.setTimeout(connect, delay);
@@ -41,16 +102,40 @@ export function subscribeLiveEvents(receive: (event: LiveEvent) => void): () => 
   }
   function connect() {
     if (stopped) return;
-    try { socket = new WebSocket(url); } catch { retry(); return; }
-    socket.onopen = () => { delay = 1000; };
+    notify('connecting');
+    try {
+      socket = new WebSocket(url);
+    } catch {
+      notify('reconnecting');
+      retry();
+      return;
+    }
+    socket.onopen = () => {
+      delay = 1000;
+      notify('live');
+    };
     socket.onmessage = ({ data }) => {
       if (stopped || typeof data !== 'string') return;
       let message: unknown;
-      try { message = JSON.parse(data); } catch { return; }
+      try {
+        message = JSON.parse(data);
+      } catch {
+        return;
+      }
       if (isLiveEvent(message)) receive(message);
     };
     socket.onclose = ({ code }) => {
-      if (![1000, 4401, 4403].includes(code)) retry();
+      if (stopped) return;
+      if (code === 4401 || code === 4403) {
+        notify('unauthorized');
+        return;
+      }
+      if (code === 1000) {
+        notify('offline');
+        return;
+      }
+      notify('reconnecting');
+      retry();
     };
   }
   connect();

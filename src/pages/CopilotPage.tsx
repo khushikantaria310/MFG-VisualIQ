@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ShieldAlert } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 
 import { useCopilotAssets, useCopilotComponents } from '@/api/copilot';
 import type { CopilotContext } from '@/components/assets/CopilotContextSlot';
@@ -20,9 +21,21 @@ const SELECT_CLASS =
 
 export default function CopilotPage() {
   const assets = useCopilotAssets();
-  const [assetId, setAssetId] = useState('');
-  const [componentId, setComponentId] = useState('');
+  const [params, setParams] = useSearchParams();
+  const [assetId, setAssetId] = useState(params.get('asset') ?? '');
+  const [componentId, setComponentId] = useState(params.get('component') ?? '');
   const parts = useCopilotComponents(assetId ? Number(assetId) : null);
+
+  function updateContext(nextAssetId: string, nextComponentId: string) {
+    setAssetId(nextAssetId);
+    setComponentId(nextComponentId);
+    const next = new URLSearchParams(params);
+    if (nextAssetId) next.set('asset', nextAssetId);
+    else next.delete('asset');
+    if (nextComponentId) next.set('component', nextComponentId);
+    else next.delete('component');
+    setParams(next, { replace: true });
+  }
 
   const asset = assets.data?.items.find((item) => String(item.id) === assetId) ?? null;
   const part = (parts.data?.items ?? []).find((item) => item.component_id === componentId) ?? null;
@@ -84,10 +97,7 @@ export default function CopilotPage() {
                   id="copilot-asset"
                   className={SELECT_CLASS}
                   value={assetId}
-                  onChange={(event) => {
-                    setAssetId(event.target.value);
-                    setComponentId('');
-                  }}
+                  onChange={(event) => updateContext(event.target.value, '')}
                 >
                   <option value="">No asset context</option>
                   {assets.data.items.map((item) => (
@@ -106,7 +116,7 @@ export default function CopilotPage() {
                   className={SELECT_CLASS}
                   value={componentId}
                   disabled={!assetId || !parts.data}
-                  onChange={(event) => setComponentId(event.target.value)}
+                  onChange={(event) => updateContext(assetId, event.target.value)}
                 >
                   <option value="">Entire asset</option>
                   {(parts.data?.items ?? []).map((item) => (

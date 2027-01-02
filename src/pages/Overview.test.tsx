@@ -107,7 +107,7 @@ it('renders seeded metrics, status breakdowns, activity, quick actions and demo 
     name: /Knowledge Hub/,
   });
   expect(knowledgeLink).toHaveAttribute('href', '/knowledge');
-  expect(knowledgeLink).toHaveTextContent('Module pending');
+  expect(knowledgeLink).not.toHaveTextContent('Module pending');
 
   expect(
     screen.getByText('No Copilot or agent runs recorded in this scope yet.'),

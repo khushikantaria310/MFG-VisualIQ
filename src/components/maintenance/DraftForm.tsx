@@ -26,6 +26,8 @@ type FieldErrors = Partial<Record<FieldName, string>>;
 export interface DraftFormProps {
   mode: 'create' | 'edit';
   order?: WorkOrder;
+  initialAssetId?: number | null;
+  initialComponentId?: string | null;
   onSaved: (order: WorkOrder) => void;
   onCancel?: () => void;
 }
@@ -37,12 +39,29 @@ function splitMissingInfo(value: string) {
     .filter(Boolean);
 }
 
-export function DraftForm({ mode, order, onSaved, onCancel }: DraftFormProps) {
+export function DraftForm({
+  mode,
+  order,
+  initialAssetId = null,
+  initialComponentId = null,
+  onSaved,
+  onCancel,
+}: DraftFormProps) {
   const prefix = useId();
   const assets = useMaintenanceAssets();
-  const [assetId, setAssetId] = useState(order ? String(order.asset_id) : '');
-  const [partId, setPartId] = useState(
-    order?.type_part_id ? String(order.type_part_id) : '',
+  const [assetId, setAssetId] = useState(
+    order
+      ? String(order.asset_id)
+      : initialAssetId
+        ? String(initialAssetId)
+        : '',
+  );
+  const [partChoice, setPartChoice] = useState(
+    order?.type_part_id
+      ? String(order.type_part_id)
+      : initialComponentId
+        ? `initial:${initialComponentId}`
+        : '',
   );
   const [title, setTitle] = useState(order?.title ?? '');
   const [description, setDescription] = useState(order?.description ?? '');
@@ -58,6 +77,19 @@ export function DraftForm({ mode, order, onSaved, onCancel }: DraftFormProps) {
   const parts = useMaintenanceParts(assetId ? Number(assetId) : null);
   const editingLockedAsset =
     mode === 'edit' && Boolean(order && order.evidence_urls.length > 0);
+  const requestedComponent = partChoice.startsWith('initial:')
+    ? partChoice.slice('initial:'.length)
+    : null;
+  const matchedInitialPart = requestedComponent
+    ? parts.data?.items.find(
+        (part) => part.component_id === requestedComponent,
+      )
+    : undefined;
+  const partId = requestedComponent
+    ? matchedInitialPart
+      ? String(matchedInitialPart.id)
+      : ''
+    : partChoice;
 
   function fieldId(name: FieldName) {
     return `${prefix}-${name}`;
@@ -121,7 +153,7 @@ export function DraftForm({ mode, order, onSaved, onCancel }: DraftFormProps) {
           : await createWorkOrder(payload);
       if (mode === 'create') {
         setAssetId('');
-        setPartId('');
+        setPartChoice('');
         setTitle('');
         setDescription('');
         setSafetyNotes('');
@@ -181,7 +213,7 @@ export function DraftForm({ mode, order, onSaved, onCancel }: DraftFormProps) {
           }
           onChange={(event) => {
             setAssetId(event.target.value);
-            setPartId('');
+            setPartChoice('');
             setFieldErrors((current) => ({ ...current, asset: undefined }));
           }}
         >
@@ -334,7 +366,7 @@ export function DraftForm({ mode, order, onSaved, onCancel }: DraftFormProps) {
           className={SELECT_CLASS}
           value={partId}
           disabled={!assetId || !parts.data}
-          onChange={(event) => setPartId(event.target.value)}
+          onChange={(event) => setPartChoice(event.target.value)}
         >
           <option value="">
             {partsLoading ? 'Loading components…' : 'Entire asset / no component'}

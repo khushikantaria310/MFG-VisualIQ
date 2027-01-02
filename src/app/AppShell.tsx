@@ -1,10 +1,41 @@
-import { Factory, Menu, X } from 'lucide-react';
+import { ArrowUpRight, Factory, Menu, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 
 import { getNavigationItem, NAVIGATION_ITEMS } from '@/app/navigation';
+import { useLiveEvents } from '@/app/liveEventsContext';
+import {
+  ROLE_LABELS,
+  ROLE_WORKSPACES,
+  useSession,
+} from '@/api/auth';
+import {
+  liveEventRoute,
+  liveEventSummary,
+  type LiveConnectionStatus,
+} from '@/api/liveEvents';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/cn';
+
+const LIVE_STATUS_LABELS: Record<LiveConnectionStatus | 'idle', string> = {
+  idle: 'Waiting for session',
+  connecting: 'Connecting',
+  live: 'Connected — demo events only',
+  reconnecting: 'Reconnecting',
+  offline: 'Offline',
+  unavailable: 'Unavailable',
+  unauthorized: 'Sign in required',
+};
+
+const LIVE_RETRY_STATUSES = new Set<LiveConnectionStatus | 'idle'>([
+  'reconnecting',
+  'offline',
+  'unavailable',
+  'unauthorized',
+]);
+
+const SESSION_BUTTON_CLASS =
+  'mt-2 text-xs font-medium text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
 
 function Brand() {
   return (
@@ -28,6 +59,10 @@ function Brand() {
 }
 
 function SidebarNavigation({ onNavigate }: { onNavigate?: () => void }) {
+  const session = useSession();
+  const user = session?.data;
+  const workspace = user ? ROLE_WORKSPACES[user.role] : null;
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <nav
@@ -67,14 +102,130 @@ function SidebarNavigation({ onNavigate }: { onNavigate?: () => void }) {
           })}
         </ul>
       </nav>
-      <div className="border-t border-line px-5 py-4">
-        <p className="text-xs font-medium text-ink-muted">
-          Local demo workspace
-        </p>
-        <p className="mt-1 text-[11px] leading-relaxed text-ink-subtle">
-          VisualIQ POC shell. No live plant connection.
-        </p>
+      <section
+        aria-label="Role workspace summary"
+        className="space-y-3 border-t border-line px-5 py-4"
+      >
+        {workspace && user ? (
+          <div className="rounded-lg border border-accent/25 bg-accent/5 p-3">
+            <p className="text-[10px] font-semibold tracking-[0.16em] text-ink-subtle uppercase">
+              Role workspace
+            </p>
+            <p className="mt-1 text-sm font-medium text-ink">{workspace.title}</p>
+            <p className="mt-1 text-[11px] leading-relaxed text-ink-muted">
+              {workspace.description}
+            </p>
+            <Link
+              to={workspace.path}
+              onClick={onNavigate}
+              className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              {workspace.cta}
+              <ArrowUpRight className="size-3.5" aria-hidden="true" />
+            </Link>
+          </div>
+        ) : session?.error ? (
+          <div>
+            <p className="text-xs font-medium text-warning">
+              Demo session unavailable
+            </p>
+            <p className="mt-1 text-[11px] leading-relaxed text-ink-subtle">
+              Role and plant scope could not be loaded. Retry to restore the
+              local demo session.
+            </p>
+            <button
+              type="button"
+              onClick={session.retry}
+              className={SESSION_BUTTON_CLASS}
+            >
+              Retry session
+            </button>
+          </div>
+        ) : (
+          <p className="text-xs text-ink-muted">Loading demo session…</p>
+        )}
+
+        <div>
+          {user ? (
+            <>
+              <p className="text-xs font-medium text-ink">{user.full_name}</p>
+              <p className="mt-0.5 text-[11px] text-ink-muted">
+                {`${ROLE_LABELS[user.role]} · ${
+                  user.plant_id === null
+                    ? 'Organization-wide'
+                    : `Plant #${user.plant_id}`
+                }`}
+              </p>
+            </>
+          ) : null}
+          <p className="mt-2 text-[11px] leading-relaxed text-ink-subtle">
+            Local demo workspace. No live plant connection.
+          </p>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function LiveStreamBar() {
+  const live = useLiveEvents();
+  const session = useSession();
+  const status = live.status;
+  const label =
+    status === 'idle' && session?.error
+      ? 'Unavailable until session is restored'
+      : LIVE_STATUS_LABELS[status];
+  const canRetry = LIVE_RETRY_STATUSES.has(status);
+
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line/70 bg-panel/60 px-4 py-2 text-xs sm:px-6 lg:px-8">
+      <div
+        role="status"
+        aria-label="Demo event stream status"
+        className="flex items-center gap-2"
+      >
+        <span
+          className={cn(
+            'inline-flex size-1.5 shrink-0 rounded-full',
+            status === 'live'
+              ? 'bg-success'
+              : status === 'reconnecting' || status === 'connecting'
+                ? 'bg-warning'
+                : 'bg-ink-subtle',
+          )}
+          aria-hidden="true"
+        />
+        <span className="font-medium text-ink-muted">
+          Demo event stream: {label}
+        </span>
       </div>
+      <Badge variant="outline" className="hidden sm:inline-flex">
+        Demo events only
+      </Badge>
+      {live.latest ? (
+        <span className="min-w-0 flex-1 truncate text-ink-muted">
+          Latest demo event:{' '}
+          <Link
+            to={liveEventRoute(live.latest)}
+            className="font-medium text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            {liveEventSummary(live.latest)}
+          </Link>
+        </span>
+      ) : (
+        <span className="min-w-0 flex-1 text-ink-subtle">
+          No demo events received yet.
+        </span>
+      )}
+      {canRetry ? (
+        <button
+          type="button"
+          onClick={live.retry}
+          className="font-medium text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          Retry demo stream
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -85,6 +236,8 @@ export function AppShell() {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const location = useLocation();
   const currentItem = getNavigationItem(location.pathname);
+  const session = useSession();
+  const user = session?.data;
 
   const closeMenu = useCallback((restoreFocus: boolean) => {
     setMenuOpen(false);
@@ -187,9 +340,16 @@ export function AppShell() {
                     'The requested route is not part of the VisualIQ workspace.'}
                 </p>
               </div>
-              <Badge variant="outline" className="hidden shrink-0 sm:inline-flex">
-                POC mode
-              </Badge>
+              <div className="flex shrink-0 items-center gap-2">
+                {user ? (
+                  <Badge variant="info" className="hidden md:inline-flex">
+                    {ROLE_LABELS[user.role]}
+                  </Badge>
+                ) : null}
+                <Badge variant="outline" className="hidden shrink-0 sm:inline-flex">
+                  POC mode
+                </Badge>
+              </div>
             </div>
             <div
               role="note"
@@ -202,6 +362,7 @@ export function AppShell() {
               />
               <span>Demo data — not live plant telemetry</span>
             </div>
+            <LiveStreamBar />
           </header>
 
           <main
