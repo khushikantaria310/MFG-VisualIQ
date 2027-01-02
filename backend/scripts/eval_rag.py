@@ -33,13 +33,16 @@ def main() -> int:
         import app.models  # noqa: F401  (register ORM tables on Base.metadata)
         from app.database import Base, SessionLocal, engine, refresh_vector_mode
 
-        Base.metadata.create_all(bind=engine)
-        refresh_vector_mode(engine)
-        from app.knowledge.evaluation import prepare_corpus, run_evaluation
+        try:
+            Base.metadata.create_all(bind=engine)
+            refresh_vector_mode(engine)
+            from app.knowledge.evaluation import prepare_corpus, run_evaluation
 
-        with SessionLocal() as db:
-            workspace = prepare_corpus(db, root / "storage")
-            report = run_evaluation(db, workspace)
+            with SessionLocal() as db:
+                workspace = prepare_corpus(db, root / "storage")
+                report = run_evaluation(db, workspace)
+        finally:
+            engine.dispose()
 
     for case in report["cases"]:
         status = "PASS" if case["passed"] else "FAIL"

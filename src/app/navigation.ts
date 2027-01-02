@@ -3,6 +3,7 @@ import {
   Boxes,
   ImagePlus,
   LayoutDashboard,
+  SlidersHorizontal,
   Library,
   Plug,
   Settings,
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react';
 
 export type ModuleId =
+  | 'administration'
   | 'overview'
   | 'assets'
   | 'studio'
@@ -112,7 +114,18 @@ export const NAVIGATION_ITEMS: readonly NavigationItem[] = [
   },
 ];
 
+const administration: NavigationItem = {
+  id: 'administration', label: 'Administration', path: '/administration', icon: SlidersHorizontal,
+  summary: 'Manage facilities, equipment, monitoring rules and inspection alerts.',
+  placeholder: '',
+};
+
+export function navigationFor(manager: boolean) {
+  return manager ? [...NAVIGATION_ITEMS.slice(0, 2), administration, ...NAVIGATION_ITEMS.slice(2)] : NAVIGATION_ITEMS;
+}
+
 export function getNavigationItem(pathname: string) {
+  if (pathname === administration.path || pathname.startsWith(administration.path + '/')) return administration;
   if (/^\/assets\/[^/]+\/?$/.test(pathname)) return NAVIGATION_ITEMS.find((item) => item.id === 'assets');
   return NAVIGATION_ITEMS.find((item) => item.path === pathname);
 }

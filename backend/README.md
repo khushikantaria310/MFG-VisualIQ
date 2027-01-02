@@ -118,7 +118,7 @@ powershell.exe -NoProfile -File .\backend\scripts\verify_s8.ps1 -SQLite
 powershell.exe -NoProfile -File .\backend\scripts\verify_s8.ps1
 ```
 
-The second command prompts privately for local PostgreSQL 17 credentials. It tests only isolated schemas in plantguard_test on 127.0.0.1 port 5433 and reads the development revision. Both modes run Ruff, pip check, Alembic heads/history, OpenAPI checks, pytest, fresh migration, base seed and two demo seeds, health and authenticated HTTP on port 8000 or 8001. The current head is `s6_work_order_drafts`. See [S8](PR-S8.md) for exact commands, limitations and the separately confirmed upgrade procedure. Earlier milestone scripts pin older revisions.
+The second command prompts privately for local PostgreSQL 17 credentials. It tests only isolated schemas in plantguard_test on 127.0.0.1 port 5433 and reads the development revision. Both modes run Ruff, pip check, Alembic heads/history, OpenAPI checks, pytest, fresh migration, base seed and two demo seeds, health and authenticated HTTP on port 8000 or 8001. The current head is `0006_knowledge_contract_fields` after `s6_work_order_drafts`. At head the verifier also checks development schema and health read-only. See [S8](PR-S8.md) for exact commands, limitations and the separately confirmed upgrade procedure. Earlier milestone scripts pin older revisions.
 
 ## Historical S2 verification
 

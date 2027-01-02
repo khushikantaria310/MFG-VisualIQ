@@ -49,6 +49,14 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 
+import { QueueNavigation } from '@/components/maintenance/QueueNavigation';
+import { InspectionAlerts } from '@/components/maintenance/InspectionAlerts';
+import { Pager } from '@/components/administration/Controls';
+
+const queueStatus: Record<string, WorkOrderStatus> = {
+  progress:'IN_PROGRESS', qa:'SUBMITTED_QA', hold:'ON_HOLD', pending:'PENDING_APPROVAL',
+};
+
 const SELECT_CLASS =
   'flex h-10 w-full rounded-lg border border-line bg-canvas-raised px-3 text-sm text-ink focus-visible:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
 
@@ -85,6 +93,13 @@ function evidenceName(url: string) {
   } catch {
     return part;
   }
+}
+
+function orderTitle(order: WorkOrder) {
+  if (order.source === 'telemetry' && order.status !== 'PENDING_APPROVAL') {
+    return order.title.replace(/^\[Approval Needed\]\s*/, '');
+  }
+  return order.title;
 }
 
 function guidanceFor(order: WorkOrder, user: CurrentUser) {
@@ -192,6 +207,7 @@ function WorkOrderAssetViewer({ order }: { order: WorkOrder }) {
           >
             Open asset workspace
           </Link>
+          {selected && <Link className="text-accent" to={'/assets/'+order.asset_id+'?component='+encodeURIComponent(selected)}>Open selected component</Link>}
           <Link
             to={copilotHref}
             className="text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
@@ -247,7 +263,10 @@ function WorkOrderAssetViewer({ order }: { order: WorkOrder }) {
 export default function MaintenancePage() {
   const currentUser = useCurrentUser();
   const [params, setParams] = useSearchParams();
-  const requestedStatus = params.get('status');
+  const queue = params.get('queue') || '';
+  const page = positiveIntParam(params.get('page')) ?? 1;
+  const fixedStatus = Object.hasOwn(queueStatus, queue) ? queueStatus[queue] : undefined;
+  const requestedStatus = fixedStatus || params.get('status');
   const statusFilter = STATUS_VALUES.includes(
     requestedStatus as WorkOrderStatus,
   )
@@ -263,10 +282,10 @@ export default function MaintenancePage() {
   const [submitPending, setSubmitPending] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  const orders = useWorkOrders(statusFilter);
+  const orders = useWorkOrders(statusFilter, queue, page);
   const items = orders.data?.items ?? [];
   const selectedId = positiveIntParam(params.get('order'));
-  const activeId = selectedId ?? items[0]?.id ?? null;
+  const activeId = queue==='alerts' ? null : selectedId ?? items[0]?.id ?? null;
 
   const detail = useWorkOrder(activeId);
   const history = useWorkOrderHistory(activeId);
@@ -274,19 +293,20 @@ export default function MaintenancePage() {
   const live = useLiveEventsOptional();
   const liveRevision = live?.revision ?? 0;
   const lastLiveRevision = useRef(0);
-  const ordersRetry = orders.retry;
-  const detailRetry = detail.retry;
-  const historyRetry = history.retry;
+  const ordersRetry = orders.refresh;
+  const detailRetry = detail.refresh;
+  const historyRetry = history.refresh;
 
   useEffect(() => {
     if (liveRevision === 0 || lastLiveRevision.current === liveRevision) return;
     lastLiveRevision.current = liveRevision;
+    if (live?.latest?.type === 'telemetry_point') return;
     ordersRetry();
     if (activeId !== null) {
       detailRetry();
       historyRetry();
     }
-  }, [activeId, detailRetry, historyRetry, liveRevision, ordersRetry]);
+  }, [activeId, detailRetry, historyRetry, liveRevision, ordersRetry, live?.latest]);
 
   function syncParams(updates: Record<string, string | null>) {
     const next = new URLSearchParams(params);
@@ -294,7 +314,7 @@ export default function MaintenancePage() {
       if (value === null) next.delete(key);
       else next.set(key, value);
     }
-    setParams(next, { replace: true });
+    setParams(next);
   }
 
   function retryInitial() {
@@ -320,14 +340,21 @@ export default function MaintenancePage() {
   }
 
   function handleFilterChange(next: WorkOrderStatus | '') {
-    syncParams({ order: null, status: next || null });
+    syncParams({ order: null, status: next || null, page:null, ...(fixedStatus ? {queue:null} : {}) });
     setEditOpen(false);
     setSubmitError(null);
     setNotice(null);
   }
 
+  function handleConflict(message:string) {
+    setNotice({kind:'alert', message});
+    orders.refresh();
+    detail.refresh();
+    history.refresh();
+  }
+
   function handleCreated(created: WorkOrder) {
-    syncParams({ order: String(created.id) });
+    syncParams({ order: String(created.id), queue:null, page:null, status:null });
     setEditOpen(false);
     setNotice({
       kind: 'status',
@@ -405,13 +432,23 @@ export default function MaintenancePage() {
     );
   }
 
+  const tabs = <QueueNavigation role={user.role} active={queue}/>;
+  if (queue==='alerts') return <div className="space-y-5">
+    <PageHeader eyebrow="Maintenance" title="Maintenance Center"/>{tabs}<InspectionAlerts/>
+  </div>;
+  if ((['progress','available','assigned'].includes(queue) && user.role!=='technician') ||
+      (queue==='pending' && user.role!=='approver') ||
+      (['qa','hold','history'].includes(queue) && !['technician','approver'].includes(user.role))) {
+    return <div className="space-y-4">{tabs}<p role="alert">This queue is unavailable for your role.</p></div>;
+  }
   const author = isAuthorRole(user);
   const selectedOrder = detail.data;
   const orderQueryError = orders.error;
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-5 wrap-anywhere">
       {header}
+      {tabs}
       {honestyNote}
 
       {notice ? (
@@ -427,7 +464,7 @@ export default function MaintenancePage() {
         </p>
       ) : null}
 
-      {author ? (
+      {queue && author ? <Link to="/maintenance" className="inline-flex text-sm text-accent">Create work-order draft</Link> : author ? (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -457,7 +494,7 @@ export default function MaintenancePage() {
         </p>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
         <Card className="h-fit">
           <CardHeader>
             <div className="flex items-start justify-between gap-3">
@@ -483,14 +520,19 @@ export default function MaintenancePage() {
               }
             >
               <option value="">All statuses</option>
-              {STATUS_VALUES.map((status) => (
+              {STATUS_VALUES.filter(status =>
+                queue==='history' ? ['CLOSED','DISMISSED'].includes(status) :
+                queue==='assigned' || queue==='available' ? ['OPEN','AUTO_APPROVED','IN_PROGRESS','ON_HOLD',...(queue==='assigned'?['SUBMITTED_QA']:[])].includes(status) : true
+              ).map((status) => (
                 <option key={status} value={status}>
                   {WORK_ORDER_STATUS_LABELS[status]}
                 </option>
               ))}
             </select>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-3">
+            {orders.data && (orders.data.total>orders.data.page_size || page>1) &&
+              <Pager data={orders.data} change={value=>syncParams({page:String(value),order:null})}/>}
             {!orders.data && !orderQueryError ? (
               <RequestState retry={refreshAll} />
             ) : !orders.data ? (
@@ -498,7 +540,7 @@ export default function MaintenancePage() {
             ) : items.length === 0 ? (
               <div className="space-y-3">
                 <p role="status" className="text-sm text-ink-muted">
-                  {statusFilter
+                  {queue ? 'No work orders match this queue.' : statusFilter
                     ? 'No work orders match this status filter.'
                     : author
                       ? 'No work orders yet. Create a local demo draft to begin the maintenance workflow.'
@@ -531,9 +573,9 @@ export default function MaintenancePage() {
                             : 'border-line bg-canvas-raised/60 hover:border-line-strong hover:bg-panel-strong/60'
                         }`}
                       >
-                        <div className="flex items-start justify-between gap-2">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
                           <span className="text-sm font-medium text-ink">
-                            {order.title}
+                            {orderTitle(order)}
                           </span>
                           <Badge variant={statusVariant(order.status)}>
                             {WORK_ORDER_STATUS_LABELS[order.status]}
@@ -543,8 +585,9 @@ export default function MaintenancePage() {
                           #{order.id} · {order.asset_name} ({order.asset_tag})
                         </p>
                         <p className="mt-1 text-xs text-ink-subtle">
-                          {WORK_ORDER_TIER_LABELS[order.tier]} ·{' '}
-                          {order.source === 'manual' ? 'Manual draft' : 'Telemetry source'}
+                          {order.source === 'manual' ? 'Manual draft' : WORK_ORDER_TIER_LABELS[order.tier]+' · Telemetry source'}
+                          {order.sla_deadline && ' · Due '+formatTimestamp(order.sla_deadline)}
+                          {order.status==='PENDING_APPROVAL' && order.auto_approve_at && ' · Auto-approval '+formatTimestamp(order.auto_approve_at)}
                         </p>
                         {order.part_label ? (
                           <p className="mt-1 text-xs text-ink-subtle">
@@ -586,7 +629,7 @@ export default function MaintenancePage() {
                     <p className="text-xs font-semibold tracking-[0.16em] text-accent uppercase">
                       Work order #{selectedOrder.id}
                     </p>
-                    <CardTitle className="mt-1">{selectedOrder.title}</CardTitle>
+                    <CardTitle className="mt-1">{orderTitle(selectedOrder)}</CardTitle>
                     <CardDescription className="mt-1">
                       {selectedOrder.asset_name} ({selectedOrder.asset_tag}) ·{' '}
                       {selectedOrder.plant_name}
@@ -597,7 +640,7 @@ export default function MaintenancePage() {
                       {WORK_ORDER_STATUS_LABELS[selectedOrder.status]}
                     </Badge>
                     <Badge variant="outline">
-                      {WORK_ORDER_TIER_LABELS[selectedOrder.tier]}
+                      {selectedOrder.source==='manual'?'Manual':WORK_ORDER_TIER_LABELS[selectedOrder.tier]}
                     </Badge>
                   </div>
                 </div>
@@ -704,7 +747,7 @@ export default function MaintenancePage() {
                       value={formatTimestamp(selectedOrder.sla_deadline)}
                     />
                   ) : null}
-                  {selectedOrder.auto_approve_at ? (
+                  {selectedOrder.auto_approve_at && selectedOrder.status==='PENDING_APPROVAL' ? (
                     <OrderMeta
                       label="Auto-approval time"
                       value={formatTimestamp(selectedOrder.auto_approve_at)}
@@ -718,7 +761,7 @@ export default function MaintenancePage() {
                   ) : null}
                 </div>
 
-                <WorkOrderAssetViewer key={selectedOrder.id} order={selectedOrder} />
+                <WorkOrderAssetViewer key={'viewer-'+selectedOrder.id} order={selectedOrder} />
 
                 <div className="grid gap-4 border-t border-line pt-4 md:grid-cols-2">
                   {selectedOrder.description ? (
@@ -820,18 +863,20 @@ export default function MaintenancePage() {
 
                 {user.role === 'approver' ? (
                   <ApprovalPanel
-                    key={selectedOrder.id}
+                    key={'approval-'+selectedOrder.id}
                     order={selectedOrder}
                     user={user}
+                    onConflict={handleConflict}
                     onUpdated={handleUpdated}
                   />
                 ) : null}
 
                 {user.role === 'technician' ? (
                   <TechnicianPanel
-                    key={selectedOrder.id}
+                    key={'technician-'+selectedOrder.id}
                     order={selectedOrder}
                     user={user}
+                    onConflict={handleConflict}
                     onUpdated={handleUpdated}
                   />
                 ) : null}

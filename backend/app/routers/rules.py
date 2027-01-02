@@ -6,7 +6,7 @@ from app.scope import valid_rule
 from app.audit import write_audit
 from app.database import get_db
 from app.errors import ApiException
-from app.models import Asset, Rule, RuleCondition, TypeMetric, TypePart, User
+from app.models import Alert, Asset, WorkOrder, Rule, RuleCondition, TypeMetric, TypePart, User
 from app.schemas import RuleConditionOut, RuleCreateUpdate, RuleEnabledPatch, RuleOut
 from app.security import require_manager, resolve_scoped_plant_id, enforce_plant_scope, org_assets, scoped_asset
 
@@ -386,6 +386,9 @@ def update_rule(
     rule, _ = _scoped_rule(db, current_user, rule_id)
 
     asset, _ = _validate_rule_payload(db, current_user, body)
+    if rule.asset_id != asset.id or rule.type_part_id != body.type_part_id:
+        if any(db.scalar(select(model.id).where(model.rule_id == rule.id).limit(1)) for model in (Alert, WorkOrder)):
+            raise ApiException(409, "in_use", "This rule has operational history. Create a separate rule for the new target.")
     rule.asset_id = asset.id
     rule.type_part_id = body.type_part_id
     rule.name = body.name.strip()
@@ -469,7 +472,7 @@ def duplicate_rule(
         org_id=orig.org_id,
         asset_id=orig.asset_id,
         type_part_id=orig.type_part_id,
-        name=f"{orig.name} (copy)",
+        name=f"{orig.name[:193]} (copy)",
         response=orig.response,
         match=orig.match,
         sla_hours=orig.sla_hours,

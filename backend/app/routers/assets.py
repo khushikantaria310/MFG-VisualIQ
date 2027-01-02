@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, Query
 from fastapi.security import APIKeyCookie, HTTPBearer
 from sqlalchemy import and_, func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, contains_eager, selectinload
 
 from app.audit import write_audit
@@ -9,6 +10,9 @@ from app.config import get_settings
 from app.database import get_db
 from app.errors import ApiException
 from app.models import (
+    Alert,
+    WorkOrder,
+    TelemetryStream,
     Asset,
     AssetType,
     Document,
@@ -256,6 +260,19 @@ def list_assets(
     }
 
 
+def _flush_tag(db: Session, asset: Asset) -> None:
+    # The database is authoritative when two registrations pass check-tag together.
+    org_id, tag = asset.org_id, asset.tag
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        if db.scalar(select(Asset.id).where(Asset.org_id == org_id, Asset.tag == tag)):
+            raise ApiException(409, "duplicate_tag", "Asset tag already in use.",
+                               fields={"tag": "Asset tag must be unique."}) from exc
+        raise
+
+
 @router.post("", response_model=AssetDetailOut, status_code=201)
 def create_asset(
     body: AssetCreate,
@@ -304,7 +321,7 @@ def create_asset(
         notes=body.notes.strip() if body.notes else None,
     )
     db.add(asset)
-    db.flush()
+    _flush_tag(db, asset)
     write_audit(
         db,
         org_id=current_user.org_id,
@@ -387,6 +404,11 @@ def update_asset(
                 message="Choose an active plant.",
                 fields={"plant_id": "Select an active plant."},
             )
+        if asset.plant_id != plant.id and any(
+            db.scalar(select(model.id).where(model.asset_id == asset.id).limit(1))
+            for model in (Rule, Document, Alert, WorkOrder, TelemetryStream)
+        ):
+            raise ApiException(409, "in_use", "This asset has plant-specific records and cannot be transferred.")
         asset.plant_id = plant.id
 
     if body.tag is not None:
@@ -411,10 +433,11 @@ def update_asset(
         asset.name = body.name.strip()
     if body.serial_no is not None:
         asset.serial_no = body.serial_no.strip() or None
-    if body.installed_on is not None:
+    if "installed_on" in body.model_fields_set:
         asset.installed_on = body.installed_on
     if body.notes is not None:
         asset.notes = body.notes.strip() or None
+    _flush_tag(db, asset)
 
     write_audit(
         db,
@@ -464,6 +487,8 @@ def reactivate_asset(
     asset = scoped_asset(db, current_user, asset_id)
 
     if asset.status != "active":
+        if not asset.plant.is_active or not asset.asset_type.is_active:
+            raise ApiException(409, "inactive_parent", "Reactivate the plant and machine type first.")
         check_asset_quota(db, current_user.org_id)
 
     asset.status = "active"

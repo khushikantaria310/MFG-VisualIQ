@@ -13,6 +13,7 @@ import {
   type CurrentUser,
   type WorkOrder,
 } from '@/api/maintenance';
+import { ApiError } from '@/api/assets';
 import { Button } from '@/components/ui/button';
 
 const TEXTAREA_CLASS =
@@ -21,10 +22,11 @@ const TEXTAREA_CLASS =
 export interface ApprovalPanelProps {
   order: WorkOrder;
   user: CurrentUser;
+  onConflict: (message:string) => void;
   onUpdated: (order: WorkOrder, message: string) => void;
 }
 
-export function ApprovalPanel({ order, user, onUpdated }: ApprovalPanelProps) {
+export function ApprovalPanel({ order, user, onUpdated, onConflict }: ApprovalPanelProps) {
   const prefix = useId();
   const [pendingAction, setPendingAction] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -56,11 +58,14 @@ export function ApprovalPanel({ order, user, onUpdated }: ApprovalPanelProps) {
       const updated = await approveWorkOrder(
         order.id,
         cleanComments ? { comments: cleanComments } : {},
+        order.status,
       );
       setApprovalComments('');
       onUpdated(updated, `Work order #${order.id} approved.`);
     } catch (actionError) {
-      setError(maintenanceErrorMessage(actionError));
+      const message = maintenanceErrorMessage(actionError);
+      if (actionError instanceof ApiError && [400,403,409].includes(actionError.status)) onConflict(message);
+      else setError(message);
     } finally {
       setPendingAction(null);
     }
@@ -85,12 +90,14 @@ export function ApprovalPanel({ order, user, onUpdated }: ApprovalPanelProps) {
       const updated = await rejectWorkOrder(order.id, {
         reason: cleanReason,
         ...(cleanComments ? { comments: cleanComments } : {}),
-      });
+      }, order.status);
       setRejectionReason('');
       setRejectionComments('');
       onUpdated(updated, `Work order #${order.id} rejected and dismissed.`);
     } catch (actionError) {
-      setError(maintenanceErrorMessage(actionError));
+      const message = maintenanceErrorMessage(actionError);
+      if (actionError instanceof ApiError && [400,403,409].includes(actionError.status)) onConflict(message);
+      else setError(message);
     } finally {
       setPendingAction(null);
     }
@@ -108,11 +115,13 @@ export function ApprovalPanel({ order, user, onUpdated }: ApprovalPanelProps) {
     setPendingAction('hold');
     setError(null);
     try {
-      const updated = await holdWorkOrder(order.id, cleanReason);
+      const updated = await holdWorkOrder(order.id, cleanReason, order.status);
       setHoldReason('');
       onUpdated(updated, `Work order #${order.id} placed on hold.`);
     } catch (actionError) {
-      setError(maintenanceErrorMessage(actionError));
+      const message = maintenanceErrorMessage(actionError);
+      if (actionError instanceof ApiError && [400,403,409].includes(actionError.status)) onConflict(message);
+      else setError(message);
     } finally {
       setPendingAction(null);
     }
@@ -133,11 +142,14 @@ export function ApprovalPanel({ order, user, onUpdated }: ApprovalPanelProps) {
       const updated = await closeWorkOrderAfterQa(
         order.id,
         cleanNotes || undefined,
+        order.status,
       );
       setQaNotes('');
       onUpdated(updated, `Work order #${order.id} closed after QA.`);
     } catch (actionError) {
-      setError(maintenanceErrorMessage(actionError));
+      const message = maintenanceErrorMessage(actionError);
+      if (actionError instanceof ApiError && [400,403,409].includes(actionError.status)) onConflict(message);
+      else setError(message);
     } finally {
       setPendingAction(null);
     }

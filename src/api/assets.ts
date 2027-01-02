@@ -61,7 +61,7 @@ export interface AssetDetail extends Asset, Links {
 export interface AssetPage { items: Asset[]; total: number; page: number; page_size: number; }
 
 export class ApiError extends Error {
-  constructor(public status: number, public code?: string) {
+  constructor(public status: number, public code?: string, public detail?: string, public fields?: Record<string,string>) {
     super(status === 401 ? 'Sign in to access assets.' : status === 403 ?
       (code === 'forbidden_plant' ? 'This plant is outside your assigned scope.' : 'Insufficient permissions.') :
       status === 404 ? 'Resource not found.' : status === 422 ? 'Check the supplied values and try again.' :
@@ -72,13 +72,18 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch('/api/v1/' + path, { ...init, credentials: 'include' });
   if (!response.ok) {
     const body = await response.json().catch(() => null);
-    throw new ApiError(response.status, body?.code);
+    if (response.status === 401 && !path.startsWith('auth/') && !init?.signal?.aborted) {
+      window.dispatchEvent(new Event('visualiq:unauthorized'));
+    }
+    throw new ApiError(response.status, body?.code, body?.message, body?.fields);
   }
-  return response.json();
+  return response.status === 204 ? undefined as T : response.json();
 }
 
 // Results are bound to a path and attempt even if the transport ignores abort.
 export function useResource<T>(path: string | null) {
+  const [version, setVersion] = useState(0);
+  const refresh = useCallback(() => setVersion(v => v + 1), []);
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ path: string; attempt: number; data?: T; error?: Error; }>();
   useEffect(() => {
@@ -91,10 +96,10 @@ export function useResource<T>(path: string | null) {
       if (!signal.aborted) setResult({ path, attempt, error });
     });
     return () => controller.abort();
-  }, [path, attempt]);
+  }, [path, attempt, version]);
   const current = result?.path === path && result?.attempt === attempt ? result : undefined;
   const retry = useCallback(() => setAttempt(a => a + 1), []);
-  return { data: current?.data, error: current?.error, retry };
+  return { data: current?.data, error: current?.error, retry, refresh, attempt };
 }
 
 // Only the scoped list endpoint is available to every role.
