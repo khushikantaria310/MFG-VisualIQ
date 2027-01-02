@@ -9,7 +9,7 @@ import { RequestState } from '@/components/assets/RequestState';
 import { Badge } from '@/components/ui/badge';
 
 const ACTION_LABELS: Record<string, string> = {
-  create: 'Draft created',
+  create: 'Work order created',
   edit: 'Draft updated',
   submit: 'Submitted for approval',
   approve: 'Approved',
@@ -102,7 +102,7 @@ export function HistoryTimeline({ entries, error, onRetry }: HistoryTimelineProp
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-medium text-ink">
-                    {actionLabel(entry.action)}
+                    {entry.action === 'create' && details.new_status === 'DRAFT' ? 'Draft created' : actionLabel(entry.action)}
                   </span>
                   {newStatus ? <Badge variant="outline">{newStatus}</Badge> : null}
                 </div>
@@ -125,8 +125,17 @@ export function HistoryTimeline({ entries, error, onRetry }: HistoryTimelineProp
                 {previousStatus ? (
                   <DetailRow label="Previous status" value={previousStatus} />
                 ) : null}
+                {typeof details.sla_hours === 'number' && (
+                  <DetailRow label="Configured SLA" value={details.sla_hours + ' h'} />
+                )}
+                {typeof details.auto_approve_hours === 'number' && (
+                  <DetailRow label="Automatic approval delay" value={details.auto_approve_hours + ' h'} />
+                )}
+                {typeof details.evidence_count === 'number' && (
+                  <DetailRow label="Evidence count" value={String(details.evidence_count)} />
+                )}
                 {comments ? <DetailRow label="Comments" value={comments} /> : null}
-                {reason ? <DetailRow label="Rejection reason" value={reason} /> : null}
+                {reason ? <DetailRow label={entry.action==='hold'?'Hold reason':'Rejection reason'} value={reason} /> : null}
                 {holdReason ? <DetailRow label="Hold reason" value={holdReason} /> : null}
                 {repairNotes ? (
                   <DetailRow label="Repair notes" value={repairNotes} />

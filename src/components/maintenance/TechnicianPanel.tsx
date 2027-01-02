@@ -9,6 +9,7 @@ import {
   type CurrentUser,
   type WorkOrder,
 } from '@/api/maintenance';
+import { ApiError } from '@/api/assets';
 import { Button } from '@/components/ui/button';
 
 const TEXTAREA_CLASS =
@@ -38,10 +39,11 @@ function validateQaFiles(files: File[]) {
 export interface TechnicianPanelProps {
   order: WorkOrder;
   user: CurrentUser;
+  onConflict: (message:string) => void;
   onUpdated: (order: WorkOrder, message: string) => void;
 }
 
-export function TechnicianPanel({ order, user, onUpdated }: TechnicianPanelProps) {
+export function TechnicianPanel({ order, user, onUpdated, onConflict }: TechnicianPanelProps) {
   const prefix = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pendingAction, setPendingAction] = useState<string | null>(null);
@@ -65,7 +67,9 @@ export function TechnicianPanel({ order, user, onUpdated }: TechnicianPanelProps
       const updated = await startWorkOrder(order.id);
       onUpdated(updated, `Work order #${order.id} started.`);
     } catch (actionError) {
-      setError(maintenanceErrorMessage(actionError));
+      if (actionError instanceof ApiError && [400,403,409].includes(actionError.status)) {
+        onConflict('Work may have been claimed or changed. Review the refreshed queue.');
+      } else setError(maintenanceErrorMessage(actionError));
     } finally {
       setPendingAction(null);
     }
@@ -92,7 +96,9 @@ export function TechnicianPanel({ order, user, onUpdated }: TechnicianPanelProps
       const updated = await saveRepairNotes(order.id, cleanNotes);
       onUpdated(updated, `Repair notes saved for work order #${order.id}.`);
     } catch (actionError) {
-      setError(maintenanceErrorMessage(actionError));
+      if (actionError instanceof ApiError && [400,403,409].includes(actionError.status)) {
+        onConflict('Work may have been claimed or changed. Review the refreshed queue.');
+      } else setError(maintenanceErrorMessage(actionError));
     } finally {
       setPendingAction(null);
     }
@@ -115,7 +121,9 @@ export function TechnicianPanel({ order, user, onUpdated }: TechnicianPanelProps
       if (fileInputRef.current) fileInputRef.current.value = '';
       onUpdated(updated, `Work order #${order.id} submitted for QA.`);
     } catch (actionError) {
-      setError(maintenanceErrorMessage(actionError));
+      if (actionError instanceof ApiError && [400,403,409].includes(actionError.status)) {
+        onConflict('Work may have been claimed or changed. Review the refreshed queue.');
+      } else setError(maintenanceErrorMessage(actionError));
     } finally {
       setPendingAction(null);
     }

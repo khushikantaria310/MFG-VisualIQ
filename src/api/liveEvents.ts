@@ -20,8 +20,8 @@ export interface LiveEventSubscriptionOptions {
 }
 
 const TIER_LABELS: Record<Tier, string> = {
-  EMERGENCY_4H: 'Emergency (4h)',
-  WARNING_24H_AUTO: 'Warning (24h auto)',
+  EMERGENCY_4H: 'Emergency',
+  WARNING_24H_AUTO: 'Warning',
   INSPECTION_ALERT: 'Inspection alert',
 };
 
@@ -61,12 +61,16 @@ export function liveEventSummary(event: LiveEvent) {
     return `Work order #${p.id} created · ${p.title} · ${p.status}`;
   }
   const p = event.payload;
-  return `Work order #${p.id} updated · ${p.title} · ${p.status}`;
+  const title = p.status === 'PENDING_APPROVAL' ? p.title : p.title.replace(/^\[Approval Needed\]\s*/, '');
+  return `Work order #${p.id} updated · ${title} · ${p.status}`;
 }
 
 export function liveEventRoute(event: LiveEvent) {
   if (event.type === 'work_order_created' || event.type === 'work_order_updated') {
     return `/maintenance?order=${event.payload.id}`;
+  }
+  if (event.type === 'alert_created') {
+    return '/maintenance?queue=alerts&asset_id='+event.payload.asset_id+'&tier='+event.payload.tier;
   }
   return `/assets/${event.payload.asset_id}`;
 }

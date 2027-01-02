@@ -126,8 +126,8 @@ export const WORK_ORDER_STATUS_LABELS: Record<WorkOrderStatus, string> = {
 };
 
 export const WORK_ORDER_TIER_LABELS: Record<WorkOrderTier, string> = {
-  EMERGENCY_4H: 'Emergency (4h)',
-  WARNING_24H_AUTO: 'Warning (24h auto)',
+  EMERGENCY_4H: 'Emergency',
+  WARNING_24H_AUTO: 'Warning',
   INSPECTION_ALERT: 'Inspection alert',
 };
 
@@ -187,8 +187,10 @@ export function canCloseAfterQa(order: WorkOrder, user: CurrentUser | undefined)
   return user?.role === 'approver' && order.status === 'SUBMITTED_QA';
 }
 
-export function useWorkOrders(status: WorkOrderStatus | '') {
-  const params = new URLSearchParams({ page_size: '100' });
+export function useWorkOrders(status: WorkOrderStatus | '', queue = '', page = 1) {
+  const params = new URLSearchParams({ page_size: queue ? '10' : '100' });
+  if (page > 1) params.set('page',String(page));
+  if (['assigned','available','history'].includes(queue)) params.set('queue',queue);
   if (status) params.set('status', status);
   return useResource<WorkOrderPage>(`work-orders?${params.toString()}`);
 }
@@ -218,10 +220,10 @@ export function useMaintenanceParts(assetId: number | null) {
   );
 }
 
-function jsonRequest<T>(path: string, method: string, body?: unknown) {
+function jsonRequest<T>(path: string, method: string, body?: unknown, expected?: WorkOrderStatus) {
   return request<T>(path, {
     method,
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json', ...(expected ? {'Expected-Status':expected}:{}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
@@ -245,24 +247,24 @@ export function uploadWorkOrderEvidence(id: number, form: FormData) {
   });
 }
 
-export function approveWorkOrder(id: number, payload: ApprovalPayload = {}) {
-  return jsonRequest<WorkOrder>(`work-orders/${id}/approve`, 'POST', payload);
+export function approveWorkOrder(id: number, payload: ApprovalPayload = {}, expected?:WorkOrderStatus) {
+  return jsonRequest<WorkOrder>(`work-orders/${id}/approve`, 'POST', payload, expected);
 }
 
-export function rejectWorkOrder(id: number, payload: RejectionPayload) {
-  return jsonRequest<WorkOrder>(`work-orders/${id}/reject`, 'POST', payload);
+export function rejectWorkOrder(id: number, payload: RejectionPayload, expected?:WorkOrderStatus) {
+  return jsonRequest<WorkOrder>(`work-orders/${id}/reject`, 'POST', payload, expected);
 }
 
-export function holdWorkOrder(id: number, holdReason: string) {
+export function holdWorkOrder(id: number, holdReason: string, expected?:WorkOrderStatus) {
   return jsonRequest<WorkOrder>(`approver/work-orders/${id}/hold`, 'POST', {
     hold_reason: holdReason,
-  });
+  }, expected);
 }
 
-export function closeWorkOrderAfterQa(id: number, notes?: string) {
+export function closeWorkOrderAfterQa(id: number, notes?: string, expected?:WorkOrderStatus) {
   return jsonRequest<WorkOrder>(`approver/work-orders/${id}/qa-close`, 'POST', {
     notes,
-  });
+  }, expected);
 }
 
 export function startWorkOrder(id: number) {
@@ -291,6 +293,7 @@ export function submitWorkOrderQa(
 
 export function maintenanceErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
+    if (error.status === 409) return 'This order has changed. Review the refreshed details before deciding.';
     if (error.status === 401) {
       return 'Sign in to manage maintenance work orders.';
     }
