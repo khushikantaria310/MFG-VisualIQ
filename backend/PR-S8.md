@@ -2,7 +2,25 @@
 
 Shaman - feat/shaman - 2027-01-02 - **In progress**. Integrated through K8 and P7, including the Windows SQLite cleanup in `741578c`. P8 release E2E remains with Pragathi.
 
-## Integrated verification
+## Sponsor KT extension after the integrated baseline
+
+See [KT completion and handoff](../PR-KT-COMPLETION.md) for the G01–G15 evidence, file map, reproduction commands, role matrix and seven browser journeys. This is a local extension of `40f8460` on `feat/shaman`. Pragathi retains P8 ownership.
+
+| Check | Current verification |
+|---|---|
+| Disposable SQLite | PASS 164/164 active tests in 151.88 s with one Starlette TestClient deprecation warning. Five new KT tests exercise graph and relationship integrity, duplicate registration, competing decisions, alert links and paged queues. |
+| Migration and API | PASS single head `0006_knowledge_contract_fields`, fresh migration, ORM comparison, repeated seed with 9 + 4 + 6 parts, scoped dashboard, manual HTTP lifecycle and live OpenAPI checks. The work-order export includes the optional queue and Expected-Status parameters. Ruff and pip check passed. |
+| Health and dashboard | PASS SQLite, sqlite_numpy, port 8000. Dashboard median 11.19 ms, p95 12.13 ms, maximum 14.25 ms. |
+| K8 | PASS 8/8 with five answers and three abstentions. Four quality metrics of 1.0 and no created work orders. |
+| Frontend | PASS 123/123 in 17 Vitest files, TypeScript, ESLint, production build and task tracker verification. The viewer chunk remains over Vite's warning threshold. |
+| Chrome | PASS authenticated journeys A–G and the existing asset suite. All six requested widths passed. Both browser scripts confirmed preview shutdown and cleanup after the Windows fixture correction. Screenshots stay outside Git. |
+| PostgreSQL 17 after KT | BLOCKED by missing private authentication. The no-password probe on 127.0.0.1 port 5433 reached the server. No current PostgreSQL test count, benchmark or development revision is claimed. |
+
+From a fresh PowerShell session at repository root, run `powershell.exe -NoProfile -File .\backend\scripts\verify_s8.ps1` and supply the password only at the secure prompt. The default wrapper uses disposable schemas in `plantguard_test` and checks the development revision read-only. No development upgrade is part of this extension.
+
+## Historical integrated verification before KT
+
+**Host evidence supplied by Shaman.** PostgreSQL 17 passed 159/159 active tests. The dashboard median was 17.54 ms, p95 was 23.30 ms and maximum was 23.76 ms. Fresh migrations through `0006_knowledge_contract_fields`, idempotent seeds, all 19 components, PostgreSQL HTTP lifecycle and health passed. The corresponding SQLite baseline passed 159/159. These numbers predate all KT changes.
 
 Run from the repository root with the existing virtual environment and Chrome setup.
 
@@ -48,9 +66,9 @@ Task tracker OK.
 - **Chrome mobile recheck.** The empty message in `LiveStreamBar` had 26 px available at 390 px. The word “received” needed 44 px and reached x=392.73. Mobile flex sizing now lets the message move to a new row. Desktop retains `sm:flex-1`. No overflow masking. All four roles selected Impeller successfully. Picking, orbit, explode, isolation, tabs, three models and live telemetry ran. Overview, Asset Studio, Knowledge Hub, Manufacturing Copilot, Maintenance Center, Integrations and Settings/About rendered. A real Copilot request displayed its trace timeline.
 - `node scripts/verify-assets.mjs` checks NIS detail after tab switching. Viewport/document scroll widths in CSS pixels were 320/320, 375/375, 390/390, 768/768 and 1440/1440. The test checks horizontal bounds of visible links, buttons, inputs, summaries and canvas, and exercises explode, Impeller selection, isolate, exit and reset at each size.
 - After the fix, `npm.cmd test -- src/app/AppShell.test.tsx src/app/P7Integration.test.tsx src/pages/Assets.test.tsx src/components/MachineViewer.test.tsx` passed 23/23 tests across four files. Typecheck, lint and build above passed again. The large chunk warning remains.
-- **PostgreSQL 17 pending.** No private host password was available. No development upgrade attempted. From the root run `powershell.exe -NoProfile -File .\backend\scripts\verify_s8.ps1` and enter credentials privately. The existing wrapper delegates to the corrected helper, runs unfiltered active pytest with the disposable target, then checks development read-only. Confirm schema and credential cleanup. The optional upgrade below is a separate operator decision.
+- **PostgreSQL 17 baseline confirmed later by the host.** See the 159-test results above. The new 164-test suite still requires a separate authenticated PostgreSQL run.
 
-## Original KT recheck
+## Historical KT gaps before the extension
 
 These ratings combine the [original API checklist](PR-S6-S7.md) with the merged UI. Verified means active backend and UI tests at their respective boundaries. Vitest uses fixture responses. Release browser journeys remain separate.
 
@@ -152,7 +170,7 @@ PASS Vite live adapter
 - PostgreSQL 17 PASS 122/122 active tests on the host. Fresh migrations, repeated seeds, all 19 components, PostgreSQL health, scoped dashboard and manual HTTP lifecycle passed. Temporary schema and credential cleanup passed. Dashboard median 17.2 ms, P95 22.1 ms, maximum 22.48 ms, all below 50 ms. The host report did not specify the vector mode.
 - Script checks PASS for parsing, Python compilation, invalid private input cleanup in PowerShell 5.1, wrong identity, unexpected ancestry, supplied Alembic connection and fallback binding. A second disposable smoke run held port 8000, verified HTTP on 8001 and confirmed the original listener remained open. The final embedding round trip ran in that smoke check. The Python environment has no NumPy package. The mode label describes the JSON storage fallback. Numerical AI retrieval was NOT RUN.
 
-## Database evidence and safeguards
+## Historical database evidence and safeguards
 
 One linear head, 0001_initial -> 0002_plant_asset_documents -> 0003_full_platform_schema -> 0004_plant_admin_and_scope -> 0005_asset_component_metadata -> s6_work_order_drafts -> 0006_knowledge_contract_fields. No historical revision edits. SQLite tested empty migration, populated predecessor upgrades, disposable downgrades, column parity across 17 ORM tables, legacy alert, order and audit links, evidence and old QA text, telemetry source defaults and nullable creator FK. Two demo seeds produced identical rows and unique business keys. Total components 19.
 
