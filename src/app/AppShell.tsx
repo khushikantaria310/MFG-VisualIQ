@@ -213,7 +213,7 @@ function LiveStreamBar() {
           </Link>
         </span>
       ) : (
-        <span className="min-w-0 flex-1 text-ink-subtle">
+        <span className="flex-auto text-ink-subtle sm:flex-1">
           No demo events received yet.
         </span>
       )}

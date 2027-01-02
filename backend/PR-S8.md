@@ -37,7 +37,7 @@ Test Files  15 passed (15)
 Tests  106 passed (106)
 PASS Vite live adapter
 PASS agent trace
-nis-390 overflow: 393px at 390px
+NIS viewport 390 { width: 390, outside: [] }
 Task tracker OK.
 ~~~
 
@@ -45,7 +45,9 @@ Task tracker OK.
 - The 11 verifier tests are included in 159. The seven new cases cover populated 0005 and S6 upgrades, head validation, unexpected revision, cancellation, revision drift and read-only mode. SQLite fixtures use real Alembic migrations with simulated host identity and backup, local row comparisons and no PostgreSQL locks. Host-only safeguards still require host verification.
 - K8 answered five cases and abstained on three. Citation correctness, expected source hit rate, abstention and agent trace pass rate were each 1.0. Zero work orders created.
 - Vitest includes P7 integration and Maintenance handoffs. Typecheck, ESLint and production build exited 0. Vite reported large chunks and plugin timing.
-- **Chrome failed one width check.** NIS detail measured 393 px at 390 px after opening Copilot context, switching tabs and resizing. Recheck after the frontend owner fixes overflow. All four roles selected Impeller successfully. Picking, orbit, explode, isolation, tabs, three models and live telemetry ran. Overview, Asset Studio, Knowledge Hub, Manufacturing Copilot, Maintenance Center, Integrations and Settings/About rendered. A real Copilot request displayed its trace timeline. This is route smoke coverage. The utility scopes expected 401s to anonymous bootstrap and collects viewport errors until the final assertion.
+- **Chrome mobile recheck.** The empty message in `LiveStreamBar` had 26 px available at 390 px. The word “received” needed 44 px and reached x=392.73. Mobile flex sizing now lets the message move to a new row. Desktop retains `sm:flex-1`. No overflow masking. All four roles selected Impeller successfully. Picking, orbit, explode, isolation, tabs, three models and live telemetry ran. Overview, Asset Studio, Knowledge Hub, Manufacturing Copilot, Maintenance Center, Integrations and Settings/About rendered. A real Copilot request displayed its trace timeline.
+- `node scripts/verify-assets.mjs` checks NIS detail after tab switching. Viewport/document scroll widths in CSS pixels were 320/320, 375/375, 390/390, 768/768 and 1440/1440. The test checks horizontal bounds of visible links, buttons, inputs, summaries and canvas, and exercises explode, Impeller selection, isolate, exit and reset at each size.
+- After the fix, `npm.cmd test -- src/app/AppShell.test.tsx src/app/P7Integration.test.tsx src/pages/Assets.test.tsx src/components/MachineViewer.test.tsx` passed 23/23 tests across four files. Typecheck, lint and build above passed again. The large chunk warning remains.
 - **PostgreSQL 17 pending.** No private host password was available. No development upgrade attempted. From the root run `powershell.exe -NoProfile -File .\backend\scripts\verify_s8.ps1` and enter credentials privately. The existing wrapper delegates to the corrected helper, runs unfiltered active pytest with the disposable target, then checks development read-only. Confirm schema and credential cleanup. The optional upgrade below is a separate operator decision.
 
 ## Original KT recheck

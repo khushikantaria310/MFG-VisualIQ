@@ -43,7 +43,7 @@ Canonical tracker: `.planning/TASK-TRACKER.md` (data in `.planning/tasks.json`, 
 
 **Next up (ready now):** S8 final verification (Shaman). P8 remains blocked until S8.
 **Contract review (POC waiver):** Cross-owner sign-off rows in `.planning/contracts/CONTRACTS-INDEX.md` are waived for this POC. Author-verified contracts, generated OpenAPI and tests are the acceptance basis; consumers confirm compatibility through their implementation PRs (P2 for S7 in PR #13, P4 for S6). Retrospective sign-off, if desired, moves to P8.
-**S8 in progress:** The 0005 and S6 upgrade paths and 0006 validation passed disposable SQLite tests. Integrated PG17 host verification and the Asset Explorer mobile overflow recheck remain open. See `backend/PR-S8.md`.
+**S8 in progress:** The 0005 and S6 upgrade paths and 0006 validation passed disposable SQLite tests. Asset Explorer passed the mobile overflow recheck. Integrated PG17 host verification remains open. See `backend/PR-S8.md`.
 
 Run `node scripts/task-tracker.mjs` for a live summary and `node scripts/task-tracker.mjs done <ID> --evidence "PR #<n>"` to mark a merged task done.
 
@@ -54,6 +54,6 @@ Every completed task must record the exact command run and result. Planned, simu
 ## Next actions
 
 1. **P8 — Release docs and verification (Pragathi)**: README rewrite, Windows/macOS/Linux setup/reset, limitations/backlog doc, Playwright config/happy path, final gates (after S8).
-2. **Shaman**: run the integrated PostgreSQL 17 host gate, recheck Asset Explorer at 390 px after the UI fix and repeat verification at P8.
+2. **Shaman**: run the integrated PostgreSQL 17 host gate and repeat verification at P8.
 3. Fix documentation drift before release: README port/P1 status, root vs `backend/.env.example`, `docs/POC_LIMITATIONS_AND_PRODUCTION_BACKLOG.md`, Playwright config/e2e spec.
 4. Keep tracker updates in the task PR itself; mark merged tasks done with `node scripts/task-tracker.mjs done <ID> --evidence "PR #<n>"`.

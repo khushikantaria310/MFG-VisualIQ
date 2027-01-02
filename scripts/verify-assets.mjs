@@ -143,9 +143,25 @@ try {
         await capture(name, false);
       }
       await page.getByRole('tab', { name: 'Overview' }).click();
-      for (const [width, height] of [[1366, 768], [1024, 768], [390, 844]]) {
+      for (const [width, height] of [[1366, 768], [1024, 768], [320, 640], [375, 812], [390, 844], [768, 1024], [1440, 900]]) {
         await page.setViewportSize({ width, height });
+        await page.getByRole('slider').press('End');
+        await button('Impeller').click();
+        await button('Isolate').click();
+        await button('Exit isolate').click();
+        await button('Reset view').click();
         await capture('nis-' + width);
+        const layout = await page.evaluate(() => ({
+          width: document.documentElement.scrollWidth,
+          outside: [...document.querySelectorAll('main :is(a, button, input, summary, canvas)')]
+            .filter(el => {
+              const rect = el.getBoundingClientRect();
+              return rect.width && (rect.left < 0 || rect.right > innerWidth);
+            })
+            .map(el => el.getAttribute('aria-label') || el.textContent || el.tagName),
+        }));
+        console.log('NIS viewport', width, layout);
+        assert.deepEqual(layout.outside, []);
       }
       await page.setViewportSize({ width: 1440, height: 900 });
       for (const [tag, name] of [['PUMP-1', 'chlf'], ['MACHINE2034', 'mixer']]) {
