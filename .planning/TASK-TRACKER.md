@@ -17,7 +17,7 @@ Progress: **22/24 done** · 1 in progress · 1 not started
 
 ## Next up (all dependencies done)
 
-- **S8** — Foundation verification (Shaman) · SQLite + PostgreSQL 17 + browser/tool gates passed; final S8 recheck pending K2 stability (PR-S8.md). Re-run at P8
+- **S8** — Foundation verification (Shaman) · S6 migration guard corrected. Integrated PG17 host run and Asset Explorer 393px overflow at 390px pending (PR-S8.md). Re-run at P8
 
 ## All tasks
 
@@ -30,7 +30,7 @@ Progress: **22/24 done** · 1 in progress · 1 not started
 | [x] | **S5** | Asset Explorer page integration | Shaman | S3, S4 | ✅ Done | PR #4 |  |
 | [x] | **S6** | Telemetry and escalation preservation | Shaman | S1, S2 | ✅ Done | PR #7 | Backend verified: 122/122 SQLite + 122/122 PostgreSQL 17; consumer screens pending (P4/P7) |
 | [x] | **S7** | Dashboard/health API contract | Shaman | S2, S3 | ✅ Done | PR #7 | Dashboard API verified; P2 Overview pending (Pragathi) |
-| [ ] | **S8** | Foundation verification | Shaman | S1, S2, S3, S4, S5, S6, S7 | 🟡 In progress | PR #7 · backend/PR-S8.md | SQLite + PostgreSQL 17 + browser/tool gates passed; final S8 recheck pending K2 stability (PR-S8.md). Re-run at P8 |
+| [ ] | **S8** | Foundation verification | Shaman | S1, S2, S3, S4, S5, S6, S7 | 🟡 In progress | PR #7 · backend/PR-S8.md | S6 migration guard corrected. Integrated PG17 host run and Asset Explorer 393px overflow at 390px pending (PR-S8.md). Re-run at P8 |
 | [x] | **K1** | Knowledge contracts and ingestion design | Khushi | S1 | ✅ Done | PR #2 | Merged; contract sign-off rows for Shaman/Pragathi still pending |
 | [x] | **K2** | PDF/TXT/Markdown ingestion | Khushi | K1 | ✅ Done | PR #10 | Ingestion verified 129/129 SQLite + PostgreSQL suite; PG 17 host recheck remains with S8 (Shaman) |
 | [x] | **K3** | Search and retrieval | Khushi | K2, S3 | ✅ Done | PR #12 | Scoped hybrid retrieval verified 133/133 SQLite + PostgreSQL suite; K4/K5 unblocked |

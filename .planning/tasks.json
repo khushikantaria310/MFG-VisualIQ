@@ -79,7 +79,7 @@
       "deps": ["S1", "S2", "S3", "S4", "S5", "S6", "S7"],
       "status": "in_progress",
       "evidence": "PR #7 · backend/PR-S8.md",
-      "note": "SQLite + PostgreSQL 17 + browser/tool gates passed; final S8 recheck pending K2 stability (PR-S8.md). Re-run at P8"
+      "note": "S6 migration guard corrected. Integrated PG17 host run and Asset Explorer 393px overflow at 390px pending (PR-S8.md). Re-run at P8"
     },
     {
       "id": "K1",
